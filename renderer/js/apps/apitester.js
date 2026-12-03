@@ -27,7 +27,7 @@ function kvEditor(rows, onChange) {
 }
 
 export default {
-  id: 'api', title: 'API Tester', icon: 'api', desc: 'HTTP client & collections', size: [940, 600], min: [480, 300],
+  id: 'api', title: 'API Tester', icon: 'api', desc: 'API lab · HTTP client & collections', size: [940, 600], min: [480, 300],
   async create(win, state) {
     let req = { ...blank(), ...(state.req || {}) };
     let reqTab = 'params'; let resTab = 'body'; let res = null; let sending = false; let reqId = null;

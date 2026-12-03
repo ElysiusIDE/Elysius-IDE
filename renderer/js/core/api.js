@@ -1,6 +1,6 @@
 // Thin client over the preload bridge plus an in-renderer event bus.
 const bridge = window.phantom;
-if (!bridge) document.body.innerHTML = '<pre style="color:#ff3b5c;padding:30px">PHANTOM bridge missing — the renderer must be loaded by the Electron main process.</pre>';
+if (!bridge) document.body.innerHTML = '<pre style="color:#ff3b5c;padding:30px">Elysius IDE bridge missing — the renderer must be loaded by the Electron main process.</pre>';
 
 export const platform = bridge ? bridge.platform : 'linux';
 

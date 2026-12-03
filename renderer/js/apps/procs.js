@@ -1,7 +1,9 @@
 // Process manager: sortable/filterable table, tree view, details, signals.
 import { h, esc, bytes, dur } from '../core/dom.js';
-import { call, poll } from '../core/api.js';
-import { showProcessMenu, signalProcess } from '../core/proc-menu.js';
+import { call, poll, platform } from '../core/api.js';
+import { endProcess } from '../core/procctl.js';
+import { menu, confirm, toast, fail } from '../core/ui.js';
+import { wm } from '../core/wm.js';
 
 export default {
   id: 'procs', title: 'Processes', icon: 'proc', desc: 'Running process monitor', size: [760, 520], min: [420, 220],
@@ -58,10 +60,22 @@ export default {
       const tr = e.target.closest('tr[data-pid]'); if (!tr) return; e.preventDefault();
       selPid = Number(tr.dataset.pid); render(); showDetail();
       const p = data.procs.find((x) => x.pid === selPid);
-      if (p) showProcessMenu(e, p, {
-        refresh: () => pollH.now(),
-        onFilterChildren: () => { tree = true; treeBtn.classList.add('on'); render(); }
-      });
+      menu(e.clientX, e.clientY, [
+        { header: `${p.name} (${p.pid})` },
+        { label: platform === 'win32' ? 'End process' : 'Terminate (SIGTERM)', key: 'Del', danger: true, action: () => kill('SIGTERM') },
+        { label: 'End process tree', key: '⇧Del', danger: true, action: async () => { if (await endProcess(p, 'tree')) pollH.now(); } },
+        ...(platform === 'win32' ? [] : [
+          { label: 'Kill (SIGKILL)', danger: true, action: () => kill('SIGKILL') },
+          { label: 'Interrupt (SIGINT)', action: () => kill('SIGINT') },
+          { label: 'Suspend (SIGSTOP)', action: () => kill('SIGSTOP') },
+          { label: 'Continue (SIGCONT)', action: () => kill('SIGCONT') },
+          { label: 'Hang up (SIGHUP)', action: () => kill('SIGHUP') }]),
+        '-',
+        { label: 'Show sockets', action: () => wm.open('net', { state: { tab: 'conns', filter: String(p.pid) } }) },
+        { label: 'Filter to children', action: () => { tree = true; treeBtn.classList.add('on'); render(); } },
+        { label: 'Copy command line', action: () => navigator.clipboard.writeText(p.command) },
+        { label: 'Copy PID', action: () => navigator.clipboard.writeText(String(p.pid)) }
+      ]);
     });
 
     async function showDetail() {
@@ -77,9 +91,17 @@ export default {
 
     async function kill(sig) {
       const p = data && data.procs.find((x) => x.pid === selPid); if (!p) return;
-      await signalProcess(p, sig, () => pollH.now());
+      const destructive = sig === 'SIGKILL' || sig === 'SIGTERM';
+      if (destructive && !(await confirm(sig === 'SIGKILL' ? 'Kill process' : 'Terminate process', `Send ${sig} to ${p.name} (pid ${p.pid}, user ${p.user})?\n${p.command.slice(0, 200)}${sig === 'SIGKILL' ? '\n\nSIGKILL cannot be caught — unsaved work in that process will be lost.' : ''}`, { danger: true, ok: sig }))) return;
+      try { await call('proc:kill', p.pid, sig); toast(`${sig} → ${p.name} (${p.pid})`); pollH.now(); } catch (e) { fail(e, 'SIGNAL'); }
     }
 
+    table.tabIndex = 0;
+    table.addEventListener('keydown', async (e) => {
+      if (e.key !== 'Delete' || !selPid) return;
+      e.preventDefault();
+      if (e.shiftKey) { const p = data && data.procs.find((x) => x.pid === selPid); if (await endProcess(p, 'tree')) pollH.now(); } else kill('SIGTERM');
+    });
     filterInp.addEventListener('input', () => { filter = filterInp.value; render(); win.save(); });
     const pollH = poll('proc:list', 2000, (d) => { if (paused) return; data = d; render(); }).when(() => win.visible).onError((e) => { stats.textContent = e.message; });
     return { serialize: () => ({ sortKey, sortDir, filter, tree, mine }), destroy: () => pollH.stop() };

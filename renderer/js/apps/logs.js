@@ -1,4 +1,4 @@
-// Log viewer: tail -f any file or PHANTOM's own log, with level highlighting and filters.
+// Log viewer: tail -f any file or Elysius IDE's own log, with level highlighting and filters.
 import { h, esc, time, basename } from '../core/dom.js';
 import { call, on } from '../core/api.js';
 import { project } from '../core/project.js';
@@ -52,7 +52,7 @@ export default {
       }
       out.innerHTML = shown.join('') || '<div class="c-mute" style="padding:10px">no lines yet…</div>';
       if (follow) out.scrollTop = out.scrollHeight;
-      foot.textContent = `${n} shown · ${lines.length} buffered · ${src ? src : 'PHANTOM internal log'}`;
+      foot.textContent = `${n} shown · ${lines.length} buffered · ${src ? src : 'Elysius IDE internal log'}`;
     }
     out.addEventListener('scroll', () => { const atBottom = out.scrollTop + out.clientHeight >= out.scrollHeight - 4; if (!atBottom && follow) { follow = false; followBtn.classList.remove('on'); } });
 
@@ -63,7 +63,7 @@ export default {
         try { const r = await call('logs:tail', file); tailId = r.id; } catch (e) { fail(e, 'TAIL'); src = null; }
       }
       if (!src) { const l = await call('app:logs'); lines = l.map((e) => `${time(e.ts)} ${e.level.toUpperCase().padEnd(5)} [${e.source}] ${e.message}`); }
-      srcBtn.textContent = src ? basename(src) : 'PHANTOM LOG';
+      srcBtn.textContent = src ? basename(src) : 'ELYSIUS IDE LOG';
       win.setSub(src || 'internal');
       render(); win.save();
     }
@@ -73,7 +73,7 @@ export default {
       let found = { project: [], system: [] };
       try { if (project.root) found = await call('logs:discover', project.root); } catch { /* ignore */ }
       menu(r.left, r.bottom, [
-        { label: 'PHANTOM internal log', check: !src, action: () => setSource(null) },
+        { label: 'Elysius IDE internal log', check: !src, action: () => setSource(null) },
         { label: 'Open file…', action: async () => {
           let f = null;
           try { f = await call('fs:pickFile', 'Open log file'); } catch { f = await prompt('Log file path', project.root || '', { select: false }); }

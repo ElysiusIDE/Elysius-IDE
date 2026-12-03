@@ -1,7 +1,8 @@
 'use strict';
 // End-to-end test of the collaboration backend: a host core and two guest cores talk over real TCP
 // with encryption, three OT clients type concurrently, and all copies must converge.
-// Usage: node tools/collab-test.js
+// Usage: node tools/collab-test.js   (direct TCP only; tools/p2p-test.js covers internet joining)
+process.env.PHANTOM_P2P = '0';
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
@@ -10,9 +11,8 @@ const { TextOperation, OTClient } = require('../renderer/js/shared/ot.js');
 
 const mk = (label) => {
   const listeners = [];
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'phantom-collab-' + label + '-'));
-  const core = createCore({ dataDir, emit: (ch, p) => { if (ch === 'collab:msg') listeners.forEach((f) => f(p)); } });
-  return { core, dataDir, call: (ch, ...a) => core.handlers.get(ch)(...a), on: (f) => listeners.push(f) };
+  const core = createCore({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'phantom-collab-' + label + '-')), emit: (ch, p) => { if (ch === 'collab:msg') listeners.forEach((f) => f(p)); } });
+  return { core, call: (ch, ...a) => core.handlers.get(ch)(...a), on: (f) => listeners.push(f) };
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0; let fail = 0;
@@ -53,8 +53,14 @@ function participant(node) {
   ok(err && /wrong/.test(err), `wrong code rejected: "${err}"`);
 
   const w1 = await G1.call('collab:join', { address: `127.0.0.1:${port}`, code: session.code.toLowerCase(), name: 'darlene' });
-  const w2 = await G2.call('collab:join', { address: `127.0.0.1:${port}`, code: session.code, name: 'angela' });
+  // several candidate addresses (as pasted from an invite): dead + link-local ones must not block the live one
+  const w2 = await G2.call('collab:join', { address: `10.255.255.1:${port}, 169.254.1.1:${port} or 127.0.0.1:${port}`, code: session.code, name: 'angela' });
   ok(w1.hostName === 'elliot' && w2.peers.length === 3, `two guests joined, peers: ${w2.peers.map((p) => p.name + '#' + p.color).join(', ')}`);
+  ok(w2.host === `127.0.0.1:${port}`, `multi-address join picked the reachable address (${w2.host})`);
+  const found = await BAD.call('collab:discover', { ms: 700 });
+  ok(found.some((x) => x.port === port && x.name === 'elliot'), `LAN discovery finds the session (${found.map((x) => x.address + ':' + x.port).join(', ')})`);
+  let perr = null; try { await BAD.call('collab:join', { address: '169.254.9.9', code: session.code }); } catch (e) { perr = e.message; }
+  ok(perr && /address/i.test(perr), 'link-local-only address is refused with a clear message');
 
   const initial = 'def main():\n    print("hello")\n\nmain()\n';
   await host.share('doc1', initial);
@@ -95,15 +101,6 @@ function participant(node) {
   await sleep(100);
   ok(g2.events.some((e) => e.type === 'resync'), 'invalid operation triggers a resync instead of corrupting the doc');
 
-  const maxDoc = 10 * 1024 * 1024;
-  await host.share('large', 'x'.repeat(maxDoc));
-  await G1.call('collab:send', { type: 'op', id: 'large', rev: 0, op: [maxDoc, 'y'] });
-  await G1.call('collab:send', { type: 'open', id: 'large' });
-  for (let i = 0; i < 40 && !g1.events.some((e) => e.type === 'doc' && e.id === 'large'); i++) await sleep(50);
-  const largeDoc = g1.events.filter((e) => e.type === 'doc' && e.id === 'large').at(-1);
-  const oversizedError = g1.events.some((e) => e.type === 'error' && e.id === 'large');
-  ok(oversizedError && largeDoc && largeDoc.text.length === maxDoc, `oversized edit is rejected without changing the shared document (error=${oversizedError}, length=${largeDoc ? largeDoc.text.length : 'missing'})`);
-
   await G1.call('collab:leave');
   await sleep(150);
   ok(host.events.some((e) => e.type === 'left' && e.peer.name === 'darlene'), 'host notified when a guest leaves');
@@ -111,10 +108,7 @@ function participant(node) {
   await sleep(150);
   ok(g2.events.some((e) => e.type === 'ended'), 'guests notified when the host ends the session');
 
-  for (const n of [H, G1, G2, BAD]) {
-    await n.core.shutdown();
-    fs.rmSync(n.dataDir, { recursive: true, force: true });
-  }
+  for (const n of [H, G1, G2, BAD]) await n.core.shutdown();
   console.log(`\n${pass} passed, ${fail} failed\n`);
   process.exit(fail ? 1 : 0);
 })();

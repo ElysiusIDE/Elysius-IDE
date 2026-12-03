@@ -3,6 +3,7 @@ import { h, esc } from '../core/dom.js';
 import { call } from '../core/api.js';
 import { settings, setSetting, THEMES, DEFAULTS } from '../core/settings.js';
 import { confirm, toast } from '../core/ui.js';
+import { accountsPanel } from '../core/agentui.js';
 
 export default {
   id: 'settings', title: 'Settings', icon: 'settings', desc: 'Themes, editor, terminal, window manager', size: [640, 620], singleton: true, hidden: false, key: 'Ctrl+,',
@@ -11,7 +12,24 @@ export default {
     win.body.appendChild(el);
     const info = await call('app:info').catch(() => null);
     const pty = await call('pty:info').catch(() => null);
+    // Explorer integration: status + add / remove.
+    const shellCtl = h('div.set-ctl');
+    async function drawShell() {
+      shellCtl.innerHTML = '';
+      const st = await call('shell:status').catch((e) => ({ supported: false, reason: e.message }));
+      if (!st.supported) { shellCtl.append(h('span.c-dim', st.reason || 'not available')); return; }
+      const label = h('span' + (st.installed ? '.c-acc' : '.c-dim'), st.installed ? (st.stale ? 'on (points to an older location)' : 'on') : st.partial ? 'partly on' : 'off');
+      const btn = h('button.btn' + (st.installed && !st.stale ? '' : '.primary'), { on: { click: async () => {
+        try {
+          const next = st.installed && !st.stale ? await call('shell:unregister') : await call('shell:register');
+          toast(next.installed ? 'Right-click any file or folder in Explorer → “Open with Elysius IDE”' : 'Removed from the Explorer menu', 'info', 'EXPLORER');
+        } catch (e) { toast(e.message, 'error'); }
+        drawShell();
+      } } }, st.installed ? (st.stale ? 'UPDATE' : 'REMOVE') : 'ADD TO EXPLORER');
+      shellCtl.append(label, btn);
+    }
     function render() {
+      drawShell();
       el.innerHTML = '';
       el.appendChild(h('div.hdr', 'THEME'));
       const grid = h('div.set-themes');
@@ -36,8 +54,10 @@ export default {
         row('Interface font size', range('uiFontSize', 10, 15, 1, (v) => v + 'px')),
         row('Boot sequence', toggle('boot'), 'show the startup diagnostics screen'),
         h('div.hdr', 'WINDOW MANAGER'),
-        row('Snap to screen edges', toggle('snap'), 'drag to edges / corners; Ctrl+Alt+arrows'),
+        row('Snap to screen edges', toggle('snap'), 'drag to edges / corners'),
+        row('Ctrl+arrows arrange windows', toggle('ctrlArrowSnap'), 'like Win+arrows. Turn off to keep Ctrl+arrows for word jumps in the editor and terminal (Ctrl+Alt+arrows always arrange)'),
         row('Magnetic alignment', range('magnet', 0, 24, 1, (v) => (v ? v + 'px' : 'off')), 'hold Alt while dragging to bypass'),
+        row('Endless desktop canvas', toggle('canvas'), 'drag the empty desktop (or scroll) to pan around a 2D plane of windows; Alt+drag a window to a screen edge to carry it along. Ctrl+Alt+Home goes back to the start'),
         h('div.hdr', 'EDITOR'),
         row('Font size', range('editorFontSize', 10, 22, 1, (v) => v + 'px')),
         row('Tab size', range('tabSize', 2, 8, 1)),
@@ -49,6 +69,10 @@ export default {
         row('Font size', range('terminalFontSize', 10, 22, 1, (v) => v + 'px')),
         row('Cursor blink', toggle('cursorBlink')),
         row('Shell', text('shell', pty ? pty.defaultShell : 'default'), 'absolute path; empty = system default'),
+        h('div.hdr', 'WINDOWS EXPLORER'),
+        row('“Open with Elysius IDE”', shellCtl, 'adds it to the right-click menu of files, folders and folder backgrounds (this Windows user only). Scripts open in the editor, programs run inside Elysius, folders open as the project'),
+        h('div.hdr', 'AI AGENTS'),
+        h('div.set-agents', accountsPanel()),
         h('div.hdr', 'SYSTEM'),
         h('div.kv.set-info', { html: info ? [
           ['platform', `${info.platform} ${info.arch}`], ['user', `${info.user}@${info.hostname}`], ['electron', info.versions.electron || '—'], ['chrome', info.versions.chrome || '—'], ['node', info.versions.node],

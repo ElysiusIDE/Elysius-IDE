@@ -7,7 +7,7 @@ const root = () => document.getElementById('overlay-root');
 let toastBox = null;
 export function toast(message, level = 'info', title, ms = 3800) {
   if (!toastBox) { toastBox = h('div.toasts'); root().appendChild(toastBox); }
-  const t = h('div.toast.' + level, h('b', title || (level === 'error' ? 'ERROR' : level === 'warn' ? 'WARNING' : 'PHANTOM')), String(message));
+  const t = h('div.toast.' + level, h('b', title || (level === 'error' ? 'ERROR' : level === 'warn' ? 'WARNING' : 'ELYSIUS IDE')), String(message));
   toastBox.appendChild(t);
   const kill = () => { t.classList.add('out'); setTimeout(() => t.remove(), 200); };
   t.addEventListener('click', kill);
@@ -17,21 +17,56 @@ export function toast(message, level = 'info', title, ms = 3800) {
 export const fail = (e, title) => toast(e && e.message ? e.message : String(e), 'error', title);
 
 // ───────── modal base ─────────
+// Keyboard: ←/→ (or ↑/↓) move between the buttons, Enter or Space presses the focused one, the
+// underlined letter presses that button, Esc cancels. From a text field, ↓ jumps to the buttons.
+const firstLetter = (label) => (String(label).match(/[A-Za-z0-9]/) || [''])[0].toLowerCase();
 function modal({ title, body, buttons, danger, onKey, width }) {
   return new Promise((resolve) => {
+    const prevFocus = document.activeElement;
     const scrim = h('div.scrim');
     const foot = h('div.foot');
-    const box = h('div.modal' + (danger ? '.danger' : ''), { style: width ? { width } : null }, h('h3', title), h('div.body', body), foot);
-    const close = (v) => { scrim.remove(); box.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
-    for (const b of buttons) foot.appendChild(h('button.btn' + (b.cls ? '.' + b.cls : ''), { on: { click: () => close(b.value()) } }, b.label));
+    const box = h('div.modal' + (danger ? '.danger' : ''), { style: width ? { width } : null, role: 'dialog', 'aria-modal': 'true' }, h('h3', h('span', title), h('span.mh', '←→ choose · ↵ select · esc cancel')), h('div.body', body), foot);
+    const close = (v) => {
+      scrim.remove(); box.remove(); document.removeEventListener('keydown', key, true); resolve(v);
+      if (prevFocus && prevFocus.isConnected && prevFocus.focus) setTimeout(() => prevFocus.focus(), 0);
+    };
+    const letters = buttons.map((b) => firstLetter(b.label));
+    const btns = buttons.map((b, i) => {
+      const unique = letters[i] && letters.indexOf(letters[i]) === letters.lastIndexOf(letters[i]);
+      const label = String(b.label);
+      const at = unique ? label.search(/[A-Za-z0-9]/) : -1;
+      const text = at >= 0 ? [label.slice(0, at), h('u', label[at]), label.slice(at + 1)] : [label];
+      const el = h('button.btn' + (b.cls ? '.' + b.cls : ''), { on: { click: () => close(b.value()) } }, ...text);
+      el.dataset.key = unique ? letters[i] : '';
+      foot.appendChild(el);
+      return el;
+    });
+    const defaultIndex = (() => { const i = buttons.findIndex((b) => b.default); if (i >= 0) return i; const p = buttons.findIndex((b) => /primary/.test(b.cls || '')); if (p >= 0) return p; const d = buttons.findIndex((b) => /danger/.test(b.cls || '')); return d >= 0 && buttons.length < 3 ? d : btns.length - 1; })();
+    const move = (d) => {
+      const i = btns.indexOf(document.activeElement);
+      const n = i < 0 ? defaultIndex : (i + d + btns.length) % btns.length;
+      btns[n].focus();
+    };
+    const typing = (t) => t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !/^(checkbox|radio|button)$/.test(t.type)));
     const key = (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(null); }
-      else if (onKey) onKey(e, close);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(null); return; }
+      const t = e.target; const onBtn = btns.includes(t);
+      if (onBtn || !typing(t)) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const k = e.key;
+        if (k === 'ArrowLeft' || k === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); move(-1); return; }
+        if (k === 'ArrowRight' || k === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); move(1); return; }
+        if (k === 'Home' || k === 'End') { e.preventDefault(); btns[k === 'Home' ? 0 : btns.length - 1].focus(); return; }
+        if (onBtn && (k === 'Enter' || k === ' ')) { e.preventDefault(); e.stopPropagation(); t.click(); return; }
+        if (k.length === 1) { const b = btns.find((x) => x.dataset.key && x.dataset.key === k.toLowerCase()); if (b) { e.preventDefault(); e.stopPropagation(); b.click(); return; } }
+        if (!onBtn && k === 'Enter') { e.preventDefault(); e.stopPropagation(); btns[defaultIndex].click(); return; }
+      } else if (e.key === 'ArrowDown' && t.tagName === 'INPUT') { e.preventDefault(); btns[defaultIndex].focus(); return; }
+      if (onKey) onKey(e, close);
     };
     document.addEventListener('keydown', key, true);
     scrim.addEventListener('mousedown', () => close(null));
     root().append(scrim, box);
-    const f = box.querySelector('input,textarea,select') || foot.lastChild;
+    const f = box.querySelector('input,textarea,select') || btns[defaultIndex];
     setTimeout(() => f && f.focus(), 10);
   });
 }
@@ -87,89 +122,101 @@ export function form(title, fields, { ok = 'SAVE', width } = {}) {
 }
 
 // ───────── context menu ─────────
-let ctxEl = null;
-export function closeMenu() { if (ctxEl) { ctxEl.remove(); ctxEl = null; } }
-/** items: [{label, action, key, check, danger, disabled} | '-' | {header}] */
-export function menu(x, y, items) {
+let ctxEl = null; let ctxKey = null; let ctxClose = null;
+export function closeMenu() {
+  if (!ctxEl) return;
+  ctxEl.remove(); ctxEl = null;
+  document.removeEventListener('keydown', ctxKey, true); ctxKey = null;
+  const f = ctxClose; ctxClose = null; if (f) f();
+}
+export const menuOpen = () => !!ctxEl;
+/**
+ * items: [{label, action, key, check, danger, disabled} | '-' | {header}]
+ * opts: { keyboard: highlight the first item (opened from the keyboard), onLeft / onRight (←/→, used
+ * to move between top-bar menus), onClose }
+ * Keys: ↑/↓ Home/End move · Enter/Space run · a letter jumps to the next item starting with it · Esc closes.
+ */
+export function menu(x, y, items, opts = {}) {
   closeMenu();
-  const el = h('div.ctx');
-  const list = h('div.ctx-list');
-  const searchable = items.filter((it) => it && it !== '-' && !it.header).length >= 8;
-  const search = searchable ? h('input.ctx-search', {
-    type: 'search', placeholder: 'Search actions...', spellcheck: false, 'aria-label': 'Search menu'
-  }) : null;
-  let activeIndex = -1;
-  let wheelDelta = 0;
-  const selectableRows = () => [...list.querySelectorAll('.it:not(.dis)')];
-  const select = (index, scroll = true) => {
-    const rows = selectableRows();
-    if (!rows.length) { activeIndex = -1; return; }
-    activeIndex = (index + rows.length) % rows.length;
-    rows.forEach((row, i) => row.classList.toggle('on', i === activeIndex));
-    if (scroll) rows[activeIndex].scrollIntoView({ block: 'nearest' });
+  const el = h('div.ctx', { role: 'menu' });
+  const rows = [];
+  for (const it of items) {
+    if (!it) continue;
+    if (it === '-') { el.appendChild(h('div.sep')); continue; }
+    if (it.header) { el.appendChild(h('div.lbl', it.header)); continue; }
+    const run = () => { if (it.disabled) return; closeMenu(); it.action && it.action(); };
+    const row = h('div.it' + (it.danger ? '.danger' : '') + (it.disabled ? '.dis' : ''), {
+      role: 'menuitem',
+      on: { mousedown: (e) => e.stopPropagation(), click: run, mouseenter: () => mark(rows.findIndex((r) => r.row === row)) }
+    }, h('span.ck', it.check ? '✓' : ''), it.label, it.key ? h('span.k', it.key) : null);
+    rows.push({ row, it, run });
+    el.appendChild(row);
+  }
+  let sel = -1;
+  function mark(i) {
+    sel = i;
+    rows.forEach((r, j) => r.row.classList.toggle('on', j === i));
+    if (rows[i]) rows[i].row.scrollIntoView({ block: 'nearest' });
+  }
+  const enabled = () => rows.map((r, i) => (r.it.disabled ? -1 : i)).filter((i) => i >= 0);
+  const step = (d) => {
+    const en = enabled(); if (!en.length) return;
+    const at = en.indexOf(sel);
+    mark(at < 0 ? (d > 0 ? en[0] : en[en.length - 1]) : en[(at + d + en.length) % en.length]);
   };
-  const appendItem = (it) => {
-    if (!it) return;
-    if (it === '-') { list.appendChild(h('div.sep')); return; }
-    if (it.header) { list.appendChild(h('div.lbl', it.header)); return; }
-    list.appendChild(h('div.it' + (it.danger ? '.danger' : '') + (it.disabled ? '.dis' : ''), {
-      on: { mousedown: (e) => e.stopPropagation(), click: () => { closeMenu(); it.action && it.action(); } }
-    }, h('span.ck', it.check ? '✓' : ''), h('span.ctx-label', it.label), it.key ? h('span.k', it.key) : null));
+  ctxKey = (e) => {
+    if (e.ctrlKey || e.metaKey || (e.altKey && e.key !== 'Alt')) return;
+    const k = e.key; let handled = true;
+    if (k === 'ArrowDown') step(1);
+    else if (k === 'ArrowUp') step(-1);
+    else if (k === 'Home') { const en = enabled(); if (en.length) mark(en[0]); }
+    else if (k === 'End') { const en = enabled(); if (en.length) mark(en[en.length - 1]); }
+    else if (k === 'Enter' || k === ' ') { if (rows[sel]) rows[sel].run(); else handled = k === 'Enter'; }
+    else if (k === 'ArrowLeft' && opts.onLeft) { const f = opts.onLeft; closeMenu(); f(); }
+    else if (k === 'ArrowRight' && opts.onRight) { const f = opts.onRight; closeMenu(); f(); }
+    else if (k === 'Escape' || k === 'Alt' || k === 'F10') closeMenu();
+    else if (k === 'Tab') closeMenu();
+    else if (k.length === 1 && /\S/.test(k)) {
+      const en = enabled(); const q = k.toLowerCase();
+      const order = [...en.filter((i) => i > sel), ...en.filter((i) => i <= sel)];
+      const hit = order.find((i) => String(rows[i].it.label).replace(/^[^A-Za-z0-9]+/, '').toLowerCase().startsWith(q));
+      if (hit !== undefined) mark(hit);
+    } else handled = false;
+    if (handled) { e.preventDefault(); e.stopPropagation(); }
   };
-  const render = () => {
-    list.innerHTML = '';
-    activeIndex = -1;
-    wheelDelta = 0;
-    el.classList.remove('wheel-nav');
-    const query = search && search.value.trim().toLowerCase();
-    const visible = query
-      ? items.filter((it) => it && it !== '-' && !it.header && `${it.label || ''} ${it.key || ''}`.toLowerCase().includes(query))
-      : items;
-    if (query && !visible.length) list.appendChild(h('div.ctx-empty', 'no matches'));
-    else visible.forEach(appendItem);
-  };
-  if (search) {
-    search.addEventListener('input', render);
-    el.append(search, list);
-  } else el.appendChild(list);
-  el.tabIndex = -1;
-  el.addEventListener('wheel', (e) => {
-    if (!selectableRows().length || !e.deltaY) return;
-    e.preventDefault();
-    wheelDelta += e.deltaY;
-    if (Math.abs(wheelDelta) < 30) return;
-    const direction = Math.sign(wheelDelta);
-    wheelDelta = 0;
-    el.classList.add('wheel-nav');
-    select(activeIndex < 0 ? (direction > 0 ? 0 : selectableRows().length - 1) : activeIndex + direction);
-  }, { passive: false });
-  el.addEventListener('mousemove', (e) => {
-    const row = e.target.closest('.it:not(.dis)');
-    if (!row || !list.contains(row)) return;
-    const index = selectableRows().indexOf(row);
-    if (index >= 0 && index !== activeIndex) {
-      el.classList.remove('wheel-nav');
-      select(index, false);
-    }
-  });
-  el.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const direction = e.key === 'ArrowDown' ? 1 : -1;
-      select(activeIndex < 0 ? (direction > 0 ? 0 : selectableRows().length - 1) : activeIndex + direction);
-    } else if (e.key === 'Enter' && activeIndex >= 0) {
-      e.preventDefault();
-      selectableRows()[activeIndex]?.click();
-    }
-  });
-  render();
+  document.addEventListener('keydown', ctxKey, true);
+  ctxClose = opts.onClose || null;
   root().appendChild(el);
   ctxEl = el;
   const r = el.getBoundingClientRect();
-  el.style.left = Math.min(x, innerWidth - r.width - 4) + 'px';
-  el.style.top = Math.min(y, innerHeight - r.height - 4) + 'px';
-  if (search) search.focus();
-  else el.focus({ preventScroll: true });
+  el.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px';
+  el.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + 'px';
+  if (opts.keyboard) step(1);
+}
+
+/**
+ * Arrow-key movement between focusable items laid out in a grid or list (launcher tiles, rows):
+ * the nearest item in the pressed direction gets the focus. Enter/Space click it as usual.
+ */
+export function arrowNav(container, selector) {
+  container.addEventListener('keydown', (e) => {
+    if (!/^Arrow/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const cur = e.target.closest(selector);
+    if (!cur || !container.contains(cur)) return;
+    const items = [...container.querySelectorAll(selector)].filter((x) => x.offsetParent !== null && !x.hidden);
+    const a = cur.getBoundingClientRect(); const ax = a.left + a.width / 2; const ay = a.top + a.height / 2;
+    const dir = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
+    let best = null; let bestScore = Infinity;
+    for (const it of items) {
+      if (it === cur) continue;
+      const b = it.getBoundingClientRect(); const dx = b.left + b.width / 2 - ax; const dy = b.top + b.height / 2 - ay;
+      const along = dx * dir[0] + dy * dir[1]; const across = Math.abs(dx * dir[1] - dy * dir[0]);
+      if (along <= 2) continue;
+      const score = along + across * 3;
+      if (score < bestScore) { bestScore = score; best = it; }
+    }
+    if (best) { e.preventDefault(); e.stopPropagation(); best.focus(); best.scrollIntoView({ block: 'nearest' }); }
+  });
 }
 document.addEventListener('mousedown', (e) => { if (ctxEl && !ctxEl.contains(e.target)) closeMenu(); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });

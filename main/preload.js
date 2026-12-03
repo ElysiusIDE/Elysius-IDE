@@ -2,7 +2,7 @@
 // Sandboxed preload: exposes a narrow, typed bridge. No Node APIs leak to the page.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CHANNEL_RE = /^[a-z]+:[a-zA-Z]+(?::[a-zA-Z][a-zA-Z-]*)*$/;
+const CHANNEL_RE = /^[a-z]+:[a-zA-Z]+$/;
 const listeners = new Map(); // channel -> Set<fn>
 
 function ensure(channel) {
@@ -15,6 +15,7 @@ function ensure(channel) {
 
 contextBridge.exposeInMainWorld('phantom', {
   platform: process.platform,
+  webview: true, // <webview> guests are available (web-app windows)
   async invoke(channel, ...args) {
     if (typeof channel !== 'string' || !CHANNEL_RE.test(channel)) throw new Error('bad channel');
     const r = await ipcRenderer.invoke(channel, ...args);

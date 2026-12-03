@@ -1,5 +1,5 @@
 'use strict';
-// Shared helpers for PHANTOM backend services. No Electron imports here so
+// Shared helpers for Elysius IDE backend services. No Electron imports here so
 // services can be exercised from plain Node (see tools/backend-test.js).
 const { execFile } = require('child_process');
 const fs = require('fs');

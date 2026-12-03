@@ -57,16 +57,8 @@ module.exports = (core) => {
       const args = Array.isArray(opts.args) ? opts.args.map(String) : [];
       const cols = Math.max(2, Math.min(1000, opts.cols | 0 || 80));
       const rows = Math.max(1, Math.min(500, opts.rows | 0 || 24));
-      const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'PHANTOM' };
+      const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'ElysiusIDE' };
       if (opts.env && typeof opts.env === 'object') for (const [k, v] of Object.entries(opts.env)) if (ENV_KEY.test(k)) env[k] = String(v);
-      if (Array.isArray(opts.unsetEnv)) {
-        for (const name of opts.unsetEnv) {
-          if (typeof name !== 'string' || !ENV_KEY.test(name)) continue;
-          for (const key of Object.keys(env)) {
-            if (key.toUpperCase() === name.toUpperCase()) delete env[key];
-          }
-        }
-      }
       delete env.ELECTRON_RUN_AS_NODE;
 
       const id = nextId++;
@@ -99,7 +91,7 @@ module.exports = (core) => {
         child.stdout.on('data', (d) => push(s, d));
         child.stderr.on('data', (d) => push(s, d));
         child.on('exit', (code) => onExit(s, code == null ? -1 : code));
-        child.on('error', (e) => { push(s, `\r\n[phantom] failed to start ${file}: ${e.message}\r\n`); onExit(s, -1); });
+        child.on('error', (e) => { push(s, `\r\n[elysius] failed to start ${file}: ${e.message}\r\n`); onExit(s, -1); });
         s.write = (d) => child.stdin.writable && child.stdin.write(s.kind === 'pipe' ? d.replace(/\r/g, '\r\n') : d);
         s.resize = () => {};
         s.kill = () => { try { child.kill('SIGHUP'); } catch { /* gone */ } };

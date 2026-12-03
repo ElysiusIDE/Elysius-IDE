@@ -8,9 +8,10 @@ import { menu, toast, fail, choice, prompt, splitter } from '../core/ui.js';
 import { wm } from '../core/wm.js';
 import * as run from '../core/run.js';
 import * as live from '../core/collab.js';
+import { newFile, askRename } from '../core/files.js';
 
 export default {
-  id: 'editor', title: 'Editor', icon: 'editor', desc: 'Monaco code editor with tabs & split', size: [860, 560], key: 'Ctrl+P',
+  id: 'editor', title: 'Editor', icon: 'editor', desc: 'Monaco code editor with tabs & split', size: [860, 560],
   async create(win, state) {
     const monaco = await loadMonaco();
     const root = h('div.ed-root');
@@ -41,10 +42,14 @@ export default {
         const K = monaco.KeyMod; const C = monaco.KeyCode;
         g.editor.addCommand(K.CtrlCmd | C.KeyS, () => save(g));
         g.editor.addCommand(K.CtrlCmd | K.Shift | C.KeyS, () => saveAs(g));
-        g.editor.addCommand(K.CtrlCmd | C.KeyW, () => g.active && closeTab(g, g.active));
+        // Ctrl+W / Ctrl+Tab are window shortcuts (close window / switch window); tabs use Ctrl+F4 and Ctrl+PgUp/PgDn.
+        g.editor.addCommand(K.CtrlCmd | C.F4, () => g.active && closeTab(g, g.active));
+        g.editor.addCommand(C.F2, () => g.active && renameTab(g, g.active));
+        // Ctrl+F is Find (Monaco's own), Ctrl+H replace; Ctrl+N makes a new file.
         g.editor.addCommand(K.CtrlCmd | C.Backslash, () => toggleSplit());
         g.editor.addCommand(C.F9, () => { const p = g.editor.getPosition(); if (g.active && p) toggleBreakpoint(g.active, p.lineNumber); });
-        g.editor.addCommand(K.CtrlCmd | C.Tab, () => cycleTab(g, 1));
+        g.editor.addCommand(K.CtrlCmd | C.PageDown, () => cycleTab(g, 1));
+        g.editor.addCommand(K.CtrlCmd | C.PageUp, () => cycleTab(g, -1));
         g.editor.onMouseDown((e) => {
           const T = monaco.editor.MouseTargetType;
           if (g.active && (e.target.type === T.GUTTER_GLYPH_MARGIN || (e.target.type === T.GUTTER_LINE_DECORATIONS))) toggleBreakpoint(g.active, e.target.position.lineNumber);
@@ -110,6 +115,7 @@ export default {
         const t = h('button.tab' + (p === g.active ? '.on' : '') + (dirty ? '.dirty' : ''), { title: p, html: `<span class="fi fi-${esc(ext(p))}">${fileGlyph(p)}</span><span>${esc(basename(p))}</span>${live.isCollabPath(p) || live.liveDocFor(p) ? '<span class="live-dot" title="live-shared">⇄</span>' : ''}${conflict ? '<span class="c-amber">!</span>' : ''}<span class="x">${dirty ? '●' : '×'}</span>` });
         t.addEventListener('click', (e) => { if (e.target.closest('.x')) closeTab(g, p); else activate(g, p); });
         t.addEventListener('auxclick', (e) => { if (e.button === 1) closeTab(g, p); });
+        t.addEventListener('dblclick', (e) => { if (!e.target.closest('.x')) renameTab(g, p); });
         t.addEventListener('contextmenu', (e) => { e.preventDefault(); tabMenu(g, p, e); });
         t.draggable = true;
         t.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/phantom-tab', JSON.stringify({ win: win.id, g: groups.indexOf(g), p })); });
@@ -202,12 +208,34 @@ export default {
       win.save();
     }
 
+    // Rename the file on disk (name and/or extension) and reopen it in the same tab slot, so the
+    // language mode follows the new extension.
+    async function renameTab(g, p) {
+      const target = await askRename(p);
+      if (!target) return;
+      const d = docs.get(p);
+      try {
+        if (d && d.dirty) await saveDoc(d);
+        await call('fs:rename', p, target);
+      } catch (e) { fail(e, 'RENAME'); return; }
+      const nt = normPath(target);
+      const slot = g.files.indexOf(p);
+      for (const gg of [...groups]) if (gg.files.includes(p)) await closeTab(gg, p, true);
+      if (!groups.includes(g)) g = active || groups[0]; // its split group closed with the last tab
+      if (!g.files.includes(nt)) {
+        try { await openDoc(nt); } catch (e) { fail(e, 'OPEN'); return; }
+        g.files.splice(Math.max(0, Math.min(slot, g.files.length)), 0, nt);
+      }
+      await activate(g, nt);
+      toast(`renamed to ${basename(nt)}`, 'info', 'RENAME', 1600);
+    }
+
     function cycleTab(g, dir) { if (g.files.length < 2) return; const i = g.files.indexOf(g.active); activate(g, g.files[(i + dir + g.files.length) % g.files.length]); }
 
     async function save(g) {
       const d = g.active && docs.get(g.active); if (!d) return;
       if (d.conflict) {
-        const r = await choice('File changed on disk', `${d.name} was modified outside PHANTOM.\nOverwrite the version on disk with your edits?`, [{ label: 'CANCEL', value: null }, { label: 'OVERWRITE', value: true, cls: 'danger' }]);
+        const r = await choice('File changed on disk', `${d.name} was modified outside Elysius IDE.\nOverwrite the version on disk with your edits?`, [{ label: 'CANCEL', value: null }, { label: 'OVERWRITE', value: true, cls: 'danger' }]);
         if (!r) return;
       }
       try { await saveDoc(d); } catch (e) { fail(e, 'SAVE FAILED'); }
@@ -238,7 +266,8 @@ export default {
       menu(e.clientX, e.clientY, [
         { header: basename(p) },
         { label: 'Save', key: 'Ctrl+S', action: () => activate(g, p).then(() => save(g)) },
-        { label: 'Close', key: 'Ctrl+W', action: () => closeTab(g, p) },
+        { label: 'Rename / change extension…', key: 'F2', action: () => renameTab(g, p), disabled: live.isCollabPath(p) },
+        { label: 'Close tab', key: 'Ctrl+F4', action: () => closeTab(g, p) },
         { label: 'Close others', action: async () => { const others = g.files.filter((x) => x !== p); if (await confirmRelease(others)) for (const x of others) await closeTab(g, x, true); } },
         { label: 'Close to the right', action: async () => { const r = g.files.slice(g.files.indexOf(p) + 1); if (await confirmRelease(r)) for (const x of r) await closeTab(g, x, true); } },
         '-',
@@ -267,7 +296,9 @@ export default {
         { label: 'Save', key: 'Ctrl+S', action: () => save(g), disabled: !p },
         { label: 'Save as…', key: 'Ctrl+Shift+S', action: () => saveAs(g), disabled: !p },
         { label: 'Save all', action: async () => { for (const gg of groups) for (const f of gg.files) { const d = docs.get(f); if (d && d.dirty) await saveDoc(d).catch(fail); } } },
-        { label: 'New file…', action: async () => { const n = await prompt('New file', (project.root || '') + '/untitled.txt', { select: false }); if (n) { try { await call('fs:createFile', n); await openFile(n); } catch (er) { fail(er); } } } },
+        { label: 'New file…', key: 'Ctrl+N', action: () => newFile() },
+        { label: 'Rename / change extension…', key: 'F2', action: () => renameTab(g, p), disabled: !p || live.isCollabPath(p) },
+        { label: 'Find', key: 'Ctrl+F', action: () => g.editor && (g.editor.focus(), g.editor.getAction('actions.find').run()), disabled: !g.editor || !p },
         '-',
         { label: 'Command palette (editor)', key: 'F1', action: () => g.editor && (g.editor.focus(), g.editor.trigger('k', 'editor.action.quickCommand')) , disabled: !g.editor },
         { label: 'Format document', key: 'Shift+Alt+F', action: () => g.editor && g.editor.getAction('editor.action.formatDocument').run(), disabled: !g.editor },

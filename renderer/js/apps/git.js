@@ -23,7 +23,7 @@ export function renderDiff(text) {
 }
 
 export default {
-  id: 'git', title: 'Git', icon: 'git', desc: 'Source control', size: [820, 560], min: [420, 260], key: 'Ctrl+Shift+G',
+  id: 'git', title: 'Git', icon: 'git', desc: 'Source control', size: [820, 560], min: [420, 260],
   async create(win, state) {
     let st = null; let tab = state.tab || 'diff'; let selected = null; let busy = false;
     const offs = [];

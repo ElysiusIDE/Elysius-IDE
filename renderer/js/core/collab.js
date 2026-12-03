@@ -9,19 +9,9 @@ const { TextOperation, OTClient } = window.PhantomOT || {};
 
 export const session = { role: null, me: null, peers: [], docs: [], code: null, port: null, addresses: [], host: null, hostName: null, chat: [], unread: 0 };
 const bindings = new Map(); // docId -> binding
-const pending = new Map(); // docId -> pending guest open
-const pendingShares = new Map(); // docId -> pending share acknowledgement
-const send = (msg) => call('collab:send', msg);
-const sendQuietly = (msg) => send(msg).catch((e) => fail(e, 'COLLAB'));
+const pending = new Map(); // docId -> resolve(docMsg) for guest opens
+const send = (msg) => call('collab:send', msg).catch((e) => fail(e, 'COLLAB'));
 const changed = () => bus.emit('collab:changed', session);
-function rejectPending(map, id, error) {
-  const request = map.get(id);
-  if (!request) return false;
-  clearTimeout(request.timer);
-  map.delete(id);
-  request.reject(error);
-  return true;
-}
 
 export const COLLAB_SCHEME = 'collab://';
 export const virtualPath = (id, name) => `${COLLAB_SCHEME}${id}/${name}`;
@@ -70,7 +60,7 @@ function bind(id, doc, rev, { owner }) {
   const isMonaco = typeof model.getValueLength === 'function';
   const b = { id, doc, model, owner, applying: false, cursors: new Map(), deco: [], last: isMonaco ? null : model.getValue(), detached: false };
   b.ot = new OTClient(rev,
-    (r, op) => sendQuietly({ type: 'op', id, rev: r, op: op.toJSON() }),
+    (r, op) => send({ type: 'op', id, rev: r, op: op.toJSON() }),
     (op) => {
       b.applying = true;
       try {
@@ -131,7 +121,7 @@ bus.on('editor:cursor', ({ model, anchor, head }) => {
   for (const b of bindings.values()) {
     if (b.model !== model) continue;
     cursorPending = { type: 'cursor', id: b.id, anchor, head };
-    if (!cursorTimer) cursorTimer = setTimeout(() => { cursorTimer = 0; if (cursorPending) sendQuietly(cursorPending); cursorPending = null; }, 50);
+    if (!cursorTimer) cursorTimer = setTimeout(() => { cursorTimer = 0; if (cursorPending) send(cursorPending); cursorPending = null; }, 50);
   }
 });
 
@@ -141,11 +131,9 @@ registerScheme('collab', {
     const id = path.slice(COLLAB_SCHEME.length).split('/')[0];
     if (!session.role) throw new Error('Not in a live session — this shared file is no longer available');
     const msg = await new Promise((resolve, reject) => {
-      const request = { resolve, reject, timer: setTimeout(() => rejectPending(pending, id, new Error('The host did not send the file')), 10000) };
-      pending.set(id, request);
-      send({ type: 'open', id }).catch((e) => {
-        rejectPending(pending, id, e);
-      });
+      pending.set(id, resolve);
+      send({ type: 'open', id });
+      setTimeout(() => { if (pending.get(id) === resolve) { pending.delete(id); reject(new Error('The host did not send the file')); } }, 10000);
     });
     const monaco = await loadMonaco();
     let model;
@@ -160,7 +148,7 @@ registerScheme('collab', {
   async save(doc) {
     const b = liveDocFor(doc.path);
     if (!b) { toast('this file is no longer shared — save a copy with Save As', 'warn'); return; }
-    sendQuietly({ type: 'save', id: b.id });
+    send({ type: 'save', id: b.id });
     toast(`asked the owner to save ${doc.name}`, 'info', 'LIVE', 1800);
   },
   release(doc) { const b = liveDocFor(doc.path); if (b) unbind(b, { release: false }); }
@@ -169,8 +157,10 @@ registerScheme('collab', {
 // ───────── public API ─────────
 export async function host({ name, port }) {
   const r = await call('collab:host', { name, port });
-  Object.assign(session, { role: 'host', me: r.me, peers: r.peers, docs: r.docs, code: r.code, port: r.port, addresses: r.addresses, chat: [] });
+  Object.assign(session, { role: 'host', me: r.me, peers: r.peers, docs: r.docs, code: r.code, port: r.port, addresses: r.addresses, firewall: r.firewall || null, p2p: r.p2p || 'off', p2pError: null, tailscale: r.tailscale || null, chat: [] });
   refreshPeerStyles(); changed();
+  // Status updates can arrive before this call returns: re-read so none is lost.
+  call('collab:status').then((st) => { if (session.role === 'host' && st.role === 'host') { session.p2p = st.p2p || session.p2p; session.tailscale = st.tailscale || session.tailscale; changed(); } }).catch(() => {});
   return r;
 }
 export async function join({ address, code, name }) {
@@ -188,29 +178,16 @@ export async function share(path) {
   if (liveDocFor(path)) { toast(`${basename(path)} is already shared`, 'info'); return; }
   const doc = await openDoc(path);
   const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-  const acknowledged = new Promise((resolve, reject) => {
-    const request = { resolve, reject, timer: setTimeout(() => rejectPending(pendingShares, id, new Error('The session did not confirm the shared file')), 10000) };
-    pendingShares.set(id, request);
-  });
-  try {
-    await Promise.all([
-      send({ type: 'share', id, name: doc.name, text: doc.getValue(), eol: doc.eol || 'LF' }),
-      acknowledged
-    ]);
-  } catch (e) {
-    rejectPending(pendingShares, id, e);
-    releaseDoc(doc);
-    throw e;
-  }
+  await send({ type: 'share', id, name: doc.name, text: doc.getValue(), eol: doc.eol || 'LF' });
   bind(id, doc, 0, { owner: true });
   toast(`${doc.name} is live — collaborators can open it now`, 'info', 'SHARED');
 }
 export function unshare(id) {
   const b = bindings.get(id);
-  sendQuietly({ type: 'unshare', id });
+  send({ type: 'unshare', id });
   if (b) unbind(b);
 }
-export function sendChat(text) { if (text.trim()) sendQuietly({ type: 'chat', text }); }
+export function sendChat(text) { if (text.trim()) send({ type: 'chat', text }); }
 export function editorsOf(docId) { return [...bindings.values()].filter((b) => b.id === docId).length; }
 export function bindingFor(path) { return liveDocFor(path); }
 export function pathOf(id) { const b = bindings.get(id); return b ? b.doc.path : null; }
@@ -219,13 +196,9 @@ export function pathOf(id) { const b = bindings.get(id); return b ? b.doc.path :
 on('collab:msg', async (m) => {
   const b = m.id ? bindings.get(m.id) : null;
   switch (m.type) {
-    case 'doc': {
-      const r = pending.get(m.id);
-      if (r) { clearTimeout(r.timer); pending.delete(m.id); r.resolve(m); }
-      break;
-    }
+    case 'doc': { const r = pending.get(m.id); if (r) { pending.delete(m.id); r(m); } break; }
     case 'ack': if (b) b.ot.serverAck(); break;
-    case 'op': if (b) { try { b.ot.applyServer(TextOperation.fromJSON(m.op)); } catch (e) { console.error(e); sendQuietly({ type: 'open', id: m.id }); } } break;
+    case 'op': if (b) { try { b.ot.applyServer(TextOperation.fromJSON(m.op)); } catch (e) { console.error(e); send({ type: 'open', id: m.id }); } } break;
     case 'resync':
       if (b) {
         b.applying = true;
@@ -247,11 +220,9 @@ on('collab:msg', async (m) => {
     case 'joined': toast(`${m.peer.name} joined the session`, 'info', 'LIVE', 2500); break;
     case 'left': toast(`${m.peer.name} left the session`, 'info', 'LIVE', 2500); break;
     case 'docs': session.docs = m.docs; changed(); break;
-    case 'shared': {
-      const r = pendingShares.get(m.id);
-      if (r) { clearTimeout(r.timer); pendingShares.delete(m.id); r.resolve(m); }
-      break;
-    }
+    case 'p2p': session.p2p = m.state; session.p2pError = m.error || null; changed(); break;
+    case 'tailscale': session.tailscale = m.ts; changed(); break;
+    case 'shared': break;
     case 'unshared':
       if (b && !b.owner) { unbind(b); toast(`${b.doc.name} is no longer shared — your copy is now local`, 'warn', 'LIVE'); }
       break;
@@ -263,15 +234,9 @@ on('collab:msg', async (m) => {
     case 'save':
       if (b && b.owner) { try { await saveDoc(b.doc); toast(`${m.byName} saved ${b.doc.name}`, 'info', 'LIVE', 2000); } catch (e) { fail(e, 'SAVE'); } }
       break;
-    case 'error': {
-      const error = new Error(m.message || 'Live Session request failed');
-      if (!rejectPending(pending, m.id, error) && !rejectPending(pendingShares, m.id, error)) toast(error.message, 'warn', 'LIVE');
-      break;
-    }
+    case 'error': toast(m.message, 'warn', 'LIVE'); break;
     case 'ended': {
       const wasGuest = session.role === 'guest';
-      for (const [id] of pending) rejectPending(pending, id, new Error(m.reason || 'Live session ended'));
-      for (const [id] of pendingShares) rejectPending(pendingShares, id, new Error(m.reason || 'Live session ended'));
       for (const x of [...bindings.values()]) unbind(x);
       Object.assign(session, { role: null, me: null, peers: [], docs: [], code: null, addresses: [], host: null, hostName: null });
       changed();

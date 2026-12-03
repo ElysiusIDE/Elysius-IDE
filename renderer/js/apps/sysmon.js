@@ -2,12 +2,14 @@
 import { h, esc, bytes, rate, pct, dur } from '../core/dom.js';
 import { onTelemetry, telemetry, poll } from '../core/api.js';
 import { plot, bars, cssVar } from '../core/graph.js';
-import { showProcessMenu } from '../core/proc-menu.js';
 import { wm } from '../core/wm.js';
+import { menu } from '../core/ui.js';
+import { endProcess } from '../core/procctl.js';
+import { platform } from '../core/api.js';
 
 export default {
   id: 'sysmon', title: 'System Monitor', icon: 'sysmon', desc: 'Live CPU / RAM / disk / network', size: [560, 600], min: [360, 300],
-  create(win) {
+  create(win, state) {
     const el = h('div.sysmon.scroll.fill');
     win.body.appendChild(el);
     const panel = (title, extra) => { const v = h('span.v'); const c = h('canvas.g'); const p = h('div.sm-panel', h('div.hdr', title, h('span.sp'), v), c, extra || null); return { p, v, c }; };
@@ -19,8 +21,17 @@ export default {
     const net = panel('NETWORK');
     const fsList = h('div.sm-fs');
     const top = h('table.grid.sm-top');
-    let processList = [];
-    el.append(head, cpu.p, mem.p, h('div.sm-row', disk.p, net.p), h('div.sm-panel', h('div.hdr', 'FILESYSTEMS'), fsList), h('div.sm-panel', h('div.hdr', 'TOP PROCESSES', h('span.c-dim', 'right-click a process for actions'), h('span.sp'), h('button.btn.ghost', { on: { click: () => wm.open('procs') } }, 'process manager →')), top));
+    // Top processes: sortable, filterable, and each row can be ended (button, Delete key or right-click).
+    let topN = state.topN || 10; let topSort = state.topSort || 'cpu'; let topFilter = ''; let selPid = null; let lastProcs = [];
+    const filterInp = h('input.inp.sm-filter', { placeholder: 'filter…', spellcheck: false });
+    const nSel = h('select.inp.sm-sel', [8, 10, 20, 40].map((n) => h('option', { value: n, selected: n === topN }, `top ${n}`)));
+    const sortSel = h('select.inp.sm-sel', [['cpu', 'by CPU'], ['rss', 'by memory']].map(([v, l]) => h('option', { value: v, selected: v === topSort }, l)));
+    const endBtn = h('button.btn.danger', { disabled: true, title: 'End the selected process (Delete)', on: { click: () => endSel('end') } }, 'END PROCESS');
+    filterInp.addEventListener('input', () => { topFilter = filterInp.value.trim().toLowerCase(); renderTop(); });
+    nSel.addEventListener('change', () => { topN = Number(nSel.value); renderTop(); win.save(); });
+    sortSel.addEventListener('change', () => { topSort = sortSel.value; renderTop(); win.save(); });
+    el.append(head, cpu.p, mem.p, h('div.sm-row', disk.p, net.p), h('div.sm-panel', h('div.hdr', 'FILESYSTEMS'), fsList),
+      h('div.sm-panel', h('div.hdr', 'PROCESSES', h('span.sp'), filterInp, sortSel, nSel, endBtn, h('button.btn.ghost', { on: { click: () => wm.open('procs') } }, 'manager →')), top));
 
     const draw = (s, hist) => {
       if (!win.visible) return;
@@ -43,20 +54,48 @@ export default {
       fsList.innerHTML = s.fs.map((f) => `<div class="sm-fsrow"><span class="mnt" title="${esc(f.fs)}">${esc(f.mount)}</span><div class="bar ${f.use > 90 ? 'red' : f.use > 75 ? 'amber' : ''}"><i style="width:${f.use}%"></i></div><span class="c-dim">${bytes(f.used)} / ${bytes(f.size)}</span><b>${pct(f.use)}</b></div>`).join('') || '<div class="c-dim">no filesystem data</div>';
     };
     const off = onTelemetry(draw);
-    const procPoll = poll('proc:list', 2500, (r) => {
-      processList = r.procs;
-      const list = [...r.procs].sort((a, b) => b.cpu - a.cpu).slice(0, 8);
-      top.innerHTML = '<tr><th class="num">PID</th><th>NAME</th><th>USER</th><th class="num">CPU</th><th class="num">MEM</th></tr>' +
-        list.map((p) => `<tr data-pid="${p.pid}"><td class="num c-dim">${p.pid}</td><td>${esc(p.name)}</td><td class="c-dim">${esc(p.user)}</td><td class="num ${p.cpu > 50 ? 'c-red' : p.cpu > 10 ? 'c-amber' : ''}">${p.cpu.toFixed(1)}</td><td class="num">${bytes(p.rss)}</td></tr>`).join('');
-    }).when(() => win.visible);
-    top.addEventListener('contextmenu', (e) => {
-      const row = e.target.closest('tr[data-pid]');
-      if (!row) return;
-      const p = processList.find((item) => item.pid === Number(row.dataset.pid));
-      if (p) showProcessMenu(e, p, { refresh: () => procPoll.now() });
+    let selfPid = null;
+    function renderTop() {
+      const q = topFilter;
+      const list = lastProcs.filter((p) => !q || `${p.pid} ${p.name} ${p.user}`.toLowerCase().includes(q)).sort((a, b) => b[topSort] - a[topSort]).slice(0, topN);
+      if (selPid && !lastProcs.some((p) => p.pid === selPid)) selPid = null;
+      top.innerHTML = '<tr><th class="num">PID</th><th>NAME</th><th>USER</th><th class="num">CPU</th><th class="num">MEM</th><th></th></tr>' +
+        list.map((p) => `<tr data-pid="${p.pid}" class="${p.pid === selPid ? 'sel' : ''}"><td class="num c-dim">${p.pid}</td><td>${esc(p.name)}${p.pid === selfPid ? ' <span class="c-mute">(phantom)</span>' : ''}</td><td class="c-dim">${esc(p.user)}</td><td class="num ${p.cpu > 50 ? 'c-red' : p.cpu > 10 ? 'c-amber' : ''}">${p.cpu.toFixed(1)}</td><td class="num">${bytes(p.rss)}</td><td class="sm-end">${p.pid === selfPid || p.pid <= 4 ? '' : '<button class="btn ghost sm-x" data-end="1" title="End process">✕</button>'}</td></tr>`).join('');
+      endBtn.disabled = !selPid || selPid === selfPid;
+    }
+    const procById = (pid) => lastProcs.find((p) => p.pid === pid);
+    async function endSel(mode, pid = selPid) {
+      const p = procById(pid); if (!p) return;
+      if (await endProcess(p, mode)) { if (selPid === pid) selPid = null; procPoll.now(); }
+    }
+    top.tabIndex = 0;
+    top.addEventListener('click', (e) => {
+      const tr = e.target.closest('tr[data-pid]'); if (!tr) return;
+      const pid = Number(tr.dataset.pid);
+      if (e.target.closest('[data-end]')) { endSel('end', pid); return; }
+      selPid = pid === selPid ? null : pid; renderTop(); top.focus();
     });
+    top.addEventListener('keydown', (e) => { if (e.key === 'Delete' && selPid) { e.preventDefault(); endSel(e.shiftKey ? 'tree' : 'end'); } });
+    top.addEventListener('contextmenu', (e) => {
+      const tr = e.target.closest('tr[data-pid]'); if (!tr) return; e.preventDefault();
+      selPid = Number(tr.dataset.pid); renderTop();
+      const p = procById(selPid); if (!p) return;
+      const self = p.pid === selfPid;
+      menu(e.clientX, e.clientY, [
+        { header: `${p.name} (${p.pid})` },
+        { label: 'End process', key: 'Del', danger: true, disabled: self, action: () => endSel('end', p.pid) },
+        { label: 'End process tree', key: '⇧Del', danger: true, disabled: self, action: () => endSel('tree', p.pid) },
+        platform !== 'win32' ? { label: 'Force kill (SIGKILL)', danger: true, disabled: self, action: () => endSel('kill', p.pid) } : null,
+        '-',
+        { label: 'Show in process manager', action: () => wm.open('procs', { state: { filter: String(p.pid) } }) },
+        { label: 'Show sockets', action: () => wm.open('net', { state: { tab: 'conns', filter: String(p.pid) } }) },
+        { label: 'Copy PID', action: () => navigator.clipboard.writeText(String(p.pid)) }
+      ]);
+    });
+    const procPoll = poll('proc:list', 2500, (r) => { lastProcs = r.procs; selfPid = r.self; renderTop(); }).when(() => win.visible);
     win.onResize(() => { const hh = telemetry.history; if (hh.length) draw(hh[hh.length - 1], hh); });
     return {
+      serialize: () => ({ topN, topSort }),
       onShow: () => { const hh = telemetry.history; if (hh.length) draw(hh[hh.length - 1], hh); },
       destroy() { off(); procPoll.stop(); }
     };

@@ -82,7 +82,7 @@ module.exports = (core) => {
       const out = (stream) => (d) => core.emit('tasks:output', { runId, stream, data: d.toString('utf8') });
       child.stdout.on('data', out('stdout'));
       child.stderr.on('data', out('stderr'));
-      child.on('error', (err) => core.emit('tasks:output', { runId, stream: 'stderr', data: `\n[phantom] ${err.message}\n` }));
+      child.on('error', (err) => core.emit('tasks:output', { runId, stream: 'stderr', data: `\n[elysius] ${err.message}\n` }));
       child.on('close', (code, signal) => {
         runs.delete(runId);
         const ms = Date.now() - r.started;

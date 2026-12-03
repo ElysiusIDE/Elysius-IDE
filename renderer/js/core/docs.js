@@ -66,7 +66,10 @@ class Doc {
 
 export const docs = new Map();
 
-export const normPath = (p) => (window.phantom && window.phantom.platform === 'win32' ? String(p).replace(/\//g, '\\').replace(/^([a-z]):/, (m, d) => d.toUpperCase() + ':') : String(p));
+// Virtual documents (collab://id/name, …) keep their forward slashes: rewriting them to
+// backslashes on Windows broke the scheme, so guests could never open a live-shared file.
+const isVirtual = (p) => /^[a-z][a-z0-9+.-]+:\/\//i.test(p);
+export const normPath = (p) => (window.phantom && window.phantom.platform === 'win32' && !isVirtual(String(p)) ? String(p).replace(/\//g, '\\').replace(/^([a-z]):/, (m, d) => d.toUpperCase() + ':') : String(p));
 
 export async function openDoc(path) {
   const provider = schemeOf(path);

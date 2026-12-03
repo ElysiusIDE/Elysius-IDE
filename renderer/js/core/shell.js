@@ -4,28 +4,41 @@ import { call, on, bus, telemetry, onTelemetry, platform } from './api.js';
 import { wm } from './wm.js';
 import { settings, setSetting, THEMES } from './settings.js';
 import { project, pickProject, openProject, projectFiles } from './project.js';
-import { menu, palette, toast, prompt, confirm, tooltip, fail } from './ui.js';
+import { menu, palette, toast, prompt, confirm, tooltip, fail, closeMenu, menuOpen } from './ui.js';
 import { plot } from './graph.js';
 import { dirtyDocs, normPath } from './docs.js';
 import * as run from './run.js';
 import * as live from './collab.js';
+import { newFile } from './files.js';
+import { goHome, panStep, toggleFree, focusDir } from './canvas.js';
+import { toolKey, reopenClosed, showShortcuts, TOOL_KEYS } from './keys.js';
+import { newBoard } from './boards.js';
+import { CATALOG, openWebApp } from '../apps/webapp.js';
+import { spaces, nameOf, newWorkspace, renameWorkspace, setWorkspaceFolder, deleteWorkspace, syncWorkspace } from './workspaces.js';
 
 export const DOCK = [
-  ['projects', 'editor', 'explorer', 'search', 'terminal', 'git'],
+  ['editor', 'explorer', 'search', 'terminal', 'git'],
+  ['agent', 'orchestra', 'web', 'native'],
+  ['preview'],
   ['debug', 'tests', 'build'],
   ['api', 'db', 'json', 'markdown'],
   ['sysmon', 'net', 'procs', 'logs', 'events'],
-  ['collab', 'ssh', 'audit', 'arch', 'agents', 'flow']
+  ['collab', 'ssh', 'audit', 'arch']
 ];
-
-function toggleFullscreen() {
-  call('app:fullscreen').catch((error) => fail(error, 'HARD FULLSCREEN'));
-}
 
 // Fractional layouts (desk 1×1) — scaled to the real desktop by restoreLayout.
 export const PRESETS = {
   'Dev station': [
     ['explorer', 0, 0, 0.17, 1], ['editor', 0.17, 0, 0.55, 0.66], ['terminal', 0.17, 0.66, 0.55, 0.34], ['git', 0.72, 0, 0.28, 0.55], ['sysmon', 0.72, 0.55, 0.28, 0.45]
+  ],
+  'AI pair': [
+    ['explorer', 0, 0, 0.15, 1], ['editor', 0.15, 0, 0.5, 0.68], ['terminal', 0.15, 0.68, 0.5, 0.32], ['agent', 0.65, 0, 0.35, 1]
+  ],
+  'Agent team': [
+    ['orchestra', 0, 0, 0.62, 1], ['editor', 0.62, 0, 0.38, 0.6], ['git', 0.62, 0.6, 0.38, 0.4]
+  ],
+  'Code + video': [
+    ['explorer', 0, 0, 0.15, 1], ['editor', 0.15, 0, 0.55, 1], ['web', 0.7, 0, 0.3, 0.45], ['terminal', 0.7, 0.45, 0.3, 0.55]
   ],
   'Recon / ops': [
     ['sysmon', 0, 0, 0.5, 0.5], ['net', 0.5, 0, 0.5, 0.5], ['procs', 0, 0.5, 0.5, 0.5], ['events', 0.5, 0.5, 0.5, 0.5]
@@ -44,15 +57,7 @@ export const PRESETS = {
   ]
 };
 function presetLayout(name) {
-  const view = wm.viewRect();
-  return {
-    v: 1, active: wm.active, desk: { w: wm.W, h: wm.H }, viewport: { ...wm.viewport },
-    windows: PRESETS[name].map(([app, x, y, w, hh]) => ({
-      app, ws: wm.active,
-      rect: { x: view.x + x * view.w, y: view.y + y * view.h, w: w * view.w, h: hh * view.h },
-      state: {}
-    }))
-  };
+  return { v: 1, active: wm.active, desk: { w: 1, h: 1 }, windows: PRESETS[name].map(([app, x, y, w, hh]) => ({ app, ws: wm.active, rect: { x, y, w, h: hh }, state: {} })) };
 }
 export async function applyPreset(name, { replace = true } = {}) {
   if (replace) {
@@ -75,8 +80,9 @@ export async function saveLayoutAs() {
 export async function loadLayout(name) {
   const l = (await layouts())[name];
   if (!l) return;
-  if (l.project && l.project !== project.root) await openProject(l.project, { silent: true });
   await wm.restoreLayout(l);
+  if (l.project && l.project !== project.root) await openProject(l.project, { silent: true });
+  else await syncWorkspace();
   toast(`layout "${name}" restored`, 'info', 'LAYOUT', 1800);
 }
 
@@ -85,12 +91,47 @@ export async function openFile(path, opts = {}) {
   path = normPath(path);
   let win = opts.newWindow ? null : wm.recent('editor');
   if (!win) win = await wm.open('editor', { state: {} });
-  else { if (win.ws !== wm.active) wm.switchWorkspace(win.ws); wm.restore(win); wm.focus(win); }
+  else { wm.restore(win); wm.focus(win); }
   for (let i = 0; i < 50 && !(win.instance && win.instance.openFile); i++) await new Promise((r) => setTimeout(r, 20));
   if (win.instance && win.instance.openFile) await win.instance.openFile(path, opts);
   return win;
 }
 bus.on('open-file', (p, opts) => openFile(p, opts).catch((e) => fail(e)));
+
+// ───────── window actions (shortcuts, menus, palette) ─────────
+/** The current workspace's windows in taskbar order (Ctrl+1…9 follow this). */
+const taskOrder = () => wm.windows.filter((w) => w.ws === wm.active && !w.closed).sort((a, b) => a.id - b.id);
+function focusNth(i) {
+  const w = taskOrder()[i];
+  if (!w) { toast(`there is no window ${i + 1} on this workspace`, 'info', 'WINDOW', 1200); return; }
+  wm.restore(w); wm.focus(w);
+}
+function duplicateFocused() {
+  const w = wm.focused;
+  if (!w) { toast('focus a window first', 'warn', 'WINDOW', 1500); return; }
+  if (w.app.singleton) { toast(`only one ${w.app.title} window can be open`, 'warn', 'WINDOW', 2000); return; }
+  wm.duplicate(w).catch(fail);
+}
+let clearing = false;
+/** Close every window on this workspace except the code editor(s). */
+async function closeAllButCode() {
+  if (clearing) return;
+  const list = taskOrder();
+  if (!list.some((w) => w.app.id === 'editor')) { toast('open a code file first: nothing was closed', 'warn', 'WINDOW'); return; }
+  clearing = true;
+  try {
+    wm.exitFullscreen();
+    for (const w of list) if (w.app.id !== 'editor' && !(await wm.close(w))) break;
+    const ed = wm.recent('editor'); if (ed) { wm.restore(ed); wm.focus(ed); }
+  } finally { clearing = false; }
+}
+function toggleFullscreenFocused() {
+  const w = wm.fsWin || wm.focused;
+  if (!w) { toast('focus a window first', 'warn', 'WINDOW', 1500); return; }
+  const entering = wm.fsWin !== w;
+  wm.toggleFullscreen(w);
+  if (entering) toast('Esc or the window menu leaves full screen', 'info', 'FULL SCREEN', 1800);
+}
 
 // ───────── commands ─────────
 export function commands() {
@@ -99,6 +140,11 @@ export function commands() {
   out.push(
     { group: 'project', label: 'Open project folder…', icon: 'folder', key: 'Ctrl+O', run: pickProject },
     { group: 'project', label: 'Go to file…', icon: 'file', key: 'Ctrl+P', run: quickOpen },
+    { group: 'project', label: 'New file…', detail: 'name it with any extension', icon: 'file', key: 'Ctrl+N', run: () => newFile().catch(fail) },
+    { group: 'system', label: 'Add “Open with Elysius IDE” to the Explorer right-click menu', icon: 'explorer', run: async () => { try { await call('shell:register'); toast('Right-click any file or folder in Explorer → “Open with Elysius IDE”', 'info', 'EXPLORER'); } catch (e) { fail(e); } } },
+    { group: 'system', label: 'Remove “Open with Elysius IDE” from the Explorer menu', icon: 'explorer', run: async () => { await call('shell:unregister').catch(fail); toast('Removed from the Explorer menu', 'info', 'EXPLORER'); } },
+    { group: 'help', label: 'Keyboard shortcuts', detail: 'the whole scheme on one page', icon: 'settings', key: 'F1', run: showShortcuts },
+    { group: 'window', label: 'Reopen the last closed window', icon: 'layout', key: 'Ctrl+Shift+T', run: reopenClosed },
     ...project.recent.map((r) => ({ group: 'project', label: `Open recent: ${basename(r)}`, detail: r, icon: 'folder', run: () => openProject(r) })),
     { group: 'run', label: 'Run: Start', icon: 'play', key: 'F5', run: () => run.start({ debug: true }) },
     { group: 'run', label: 'Run: Start without debugging', icon: 'play', key: 'Ctrl+F5', run: () => run.start({ debug: false }) },
@@ -110,21 +156,42 @@ export function commands() {
       { group: 'live', label: live.session.role === 'host' ? 'Live: End session' : 'Live: Leave session', icon: 'close', run: () => live.leave() }] : []),
     { group: 'window', label: 'Tile windows', icon: 'layout', key: 'Ctrl+Alt+T', run: () => wm.tile() },
     { group: 'window', label: 'Cascade windows', icon: 'layout', run: () => wm.cascade() },
+    { group: 'window', label: 'Switch window', icon: 'layout', key: 'Ctrl+Tab', run: () => { switcherStep(1); setTimeout(switcherCommit, 0); } },
+    { group: 'window', label: 'Close focused window', icon: 'close', key: 'Ctrl+W', run: () => wm.focused && wm.close(wm.focused) },
     { group: 'window', label: 'Show desktop', icon: 'layout', key: 'Ctrl+Alt+D', run: () => wm.showDesktop() },
-    { group: 'window', label: 'Duplicate focused window', icon: 'layout', key: 'Ctrl+Shift+D', run: () => wm.focused && wm.duplicate(wm.focused) },
-    { group: 'window', label: 'Close all other windows', icon: 'close', key: 'Ctrl+Shift+R', run: () => wm.focused && wm.closeOthers(wm.focused) },
-    { group: 'window', label: 'Cycle windows', icon: 'layout', key: 'Ctrl+Tab', run: () => wm.cycle(1) },
+    { group: 'apps', label: 'Web app: open a URL…', icon: 'web', run: () => wm.open('web') },
+    { group: 'apps', label: 'Preview: see the project running (dev server or files)', icon: 'preview', run: () => wm.open('preview') },
+    { group: 'apps', label: 'Desktop app: run any program or file inside Elysius IDE…', icon: 'native', run: () => wm.open('native') },
+    ...CATALOG.flatMap(([, apps]) => apps).map(([n, u]) => ({ group: 'apps', label: `Web app: ${n}`, detail: u, icon: 'web', run: () => openWebApp(u) })),
+    { group: 'board', label: 'New empty board', icon: 'layout', key: 'Ctrl+Alt+B', run: () => newBoard() },
+    { group: 'board', label: 'New board from the windows on screen', icon: 'layout', key: 'Ctrl+Alt+Shift+B', run: () => newBoard({ adopt: true }) },
+    ...wm.boardsOf().map((b) => ({ group: 'board', label: `Go to ${b.name}`, icon: 'layout', run: () => wm.goToBoard(b) })),
+    { group: 'canvas', label: 'Canvas: back to the start', icon: 'layout', key: 'Ctrl+Alt+Home', run: goHome },
+    { group: 'canvas', label: 'Canvas: go to the focused window', icon: 'layout', run: () => wm.focused && wm.reveal(wm.focused, true) },
+    { group: 'canvas', label: 'Canvas: bring every window into view (tile)', icon: 'layout', run: () => wm.tile() },
+    { group: 'canvas', label: 'Canvas: free look (unfocus all, drag to move, wheel to zoom)', icon: 'layout', key: 'Ctrl+Shift+F', run: toggleFree },
+    { group: 'canvas', label: 'Canvas: go to the window on the left', icon: 'layout', key: 'Ctrl+Shift+A', run: () => focusDir('left') },
+    { group: 'canvas', label: 'Canvas: go to the window on the right', icon: 'layout', key: 'Ctrl+Shift+D', run: () => focusDir('right') },
+    { group: 'canvas', label: 'Canvas: go to the window above', icon: 'layout', key: 'Ctrl+Shift+W', run: () => focusDir('up') },
+    { group: 'canvas', label: 'Canvas: go to the window below', icon: 'layout', key: 'Ctrl+Shift+S', run: () => focusDir('down') },
     { group: 'window', label: 'Close all windows in this workspace', icon: 'close', run: async () => { for (const w of [...wm.windows]) if (w.ws === wm.active) await wm.close(w); } },
     { group: 'window', label: 'Toggle always-on-top for focused window', icon: 'pin', run: () => wm.focused && wm.setPinned(wm.focused, !wm.focused.pinned) },
-    ...[0, 1, 2, 3].map((i) => ({ group: 'window', label: `Switch to workspace ${i + 1}`, icon: 'layout', key: `Ctrl+Shift+${i + 1}`, run: () => wm.switchWorkspace(i) })),
-    { group: 'layout', label: 'Save layout as…', icon: 'save', key: 'Ctrl+Shift+L', run: saveLayoutAs },
+    { group: 'window', label: 'Duplicate current window', icon: 'layout', key: 'Ctrl+Shift+N', run: duplicateFocused },
+    { group: 'window', label: 'Close all windows except the code file', icon: 'close', key: 'Ctrl+Alt+C', run: closeAllButCode },
+    { group: 'window', label: 'Full screen the selected window', icon: 'max', run: toggleFullscreenFocused },
+    ...spaces.map((s, i) => ({ group: 'workspace', label: `Switch to ${s.name}`, detail: s.folder || '', icon: 'layout', key: `Ctrl+Alt+${i + 1}`, run: () => wm.switchWorkspace(i) })),
+    { group: 'workspace', label: 'New workspace…', detail: 'with its own folder', icon: 'folder', run: () => newWorkspaceWithWindows() },
+    { group: 'workspace', label: 'Rename this workspace…', icon: 'settings', run: () => renameWorkspace(wm.active) },
+    { group: 'workspace', label: "Change this workspace's folder…", icon: 'folder', run: () => setWorkspaceFolder(wm.active) },
+    { group: 'workspace', label: 'Delete this workspace…', icon: 'close', run: () => deleteWorkspace(wm.active) },
+    { group: 'layout', label: 'Save layout as…', icon: 'save', key: 'Ctrl+Alt+L', run: saveLayoutAs },
     ...Object.keys(PRESETS).map((n) => ({ group: 'layout', label: `Preset: ${n}`, icon: 'layout', run: () => applyPreset(n) })),
     { group: 'theme', label: 'Toggle scanlines', icon: 'eye', run: () => setSetting('scanlines', !settings.scanlines) },
     { group: 'theme', label: 'Toggle desktop grid', icon: 'eye', run: () => setSetting('grid', !settings.grid) },
     ...Object.entries(THEMES).map(([k, t]) => ({ group: 'theme', label: `Theme: ${t.name}`, detail: t.desc, icon: 'eye', run: () => setSetting('theme', k) })),
     { group: 'system', label: 'Settings', icon: 'settings', key: 'Ctrl+,', run: () => wm.open('settings') },
-    { group: 'system', label: 'Toggle developer tools', icon: 'debug', key: 'F12', run: () => call('app:devtools') },
-    { group: 'system', label: 'Toggle fullscreen (Windows hard kiosk)', icon: 'max', key: 'F11', run: toggleFullscreen },
+    { group: 'system', label: 'Toggle developer tools', icon: 'debug', run: () => call('app:devtools') },
+    { group: 'system', label: 'Toggle fullscreen', icon: 'max', key: 'F11', run: () => call('app:fullscreen') },
     { group: 'system', label: 'Reload interface', icon: 'refresh', run: () => location.reload() }
   );
   return out;
@@ -168,20 +235,23 @@ function buildTopbar() {
   const bar = document.getElementById('topbar');
   const menus = {
     SYSTEM: () => [
-      { header: 'PHANTOM' },
+      { header: 'ELYSIUS IDE' },
+      { label: 'Keyboard shortcuts', key: 'F1', action: showShortcuts },
       { label: 'Command palette', key: 'Ctrl+Shift+P', action: commandPalette },
       { label: 'Settings', key: 'Ctrl+,', action: () => wm.open('settings') },
       '-',
-      { label: 'Toggle fullscreen (Windows hard kiosk)', key: 'F11', action: toggleFullscreen },
-      { label: 'Developer tools', key: 'F12', action: () => call('app:devtools') },
+      { label: 'Toggle fullscreen', key: 'F11', action: () => call('app:fullscreen') },
+      { label: 'Developer tools', action: () => call('app:devtools') },
       { label: 'Reload interface', action: () => location.reload() },
       '-',
       { label: 'Quit', danger: true, action: quit }
     ],
     PROJECT: () => [
+      { label: 'New file…', key: 'Ctrl+N', action: () => newFile().catch(fail) },
       { label: 'Open folder…', key: 'Ctrl+O', action: pickProject },
+      { label: 'New workspace…', action: () => newWorkspaceWithWindows() },
       { label: 'Go to file…', key: 'Ctrl+P', action: quickOpen, disabled: !project.root },
-      { label: 'Search in project', key: 'Ctrl+Shift+F', action: () => wm.open('search'), disabled: !project.root },
+      { label: 'Search in project', key: 'Alt+F', action: () => wm.open('search'), disabled: !project.root },
       '-',
       { header: 'RECENT' },
       ...(project.recent.length ? project.recent.map((r) => ({ label: r.replace(project.home, '~'), check: r === project.root, action: () => openProject(r) })) : [{ label: 'none yet', disabled: true }])
@@ -207,6 +277,14 @@ function buildTopbar() {
       { label: 'Cascade', action: () => wm.cascade() },
       { label: 'Show desktop', key: 'Ctrl+Alt+D', action: () => wm.showDesktop() },
       { label: 'Cycle windows', key: 'Ctrl+Tab', action: () => wm.cycle(1) },
+      { label: 'Reopen closed window', key: 'Ctrl+Shift+T', action: reopenClosed },
+      { label: 'Switch window', key: 'Ctrl+Tab', action: () => { switcherStep(1); setTimeout(switcherCommit, 0); } },
+      { label: 'Close window', key: 'Ctrl+W', action: () => wm.focused && wm.close(wm.focused), disabled: !wm.focused },
+      { label: 'Duplicate window', action: duplicateFocused, disabled: !wm.focused },
+      { label: 'Close all but the code file', key: 'Ctrl+Alt+C', action: closeAllButCode },
+      { label: 'Full screen window', action: toggleFullscreenFocused, disabled: !wm.focused },
+      { label: 'Free look (move around the plane)', key: 'Ctrl+Shift+F', action: toggleFree },
+      { label: 'New empty board', key: 'Ctrl+Alt+B', action: () => newBoard() },
       '-',
       { label: 'Snapping to edges', check: settings.snap, action: () => setSetting('snap', !settings.snap) },
       { label: 'Magnetic alignment', check: settings.magnet > 0, action: () => setSetting('magnet', settings.magnet > 0 ? 0 : 10) },
@@ -217,7 +295,7 @@ function buildTopbar() {
     LAYOUT: async () => {
       const l = await layouts();
       return [
-        { label: 'Save layout as…', key: 'Ctrl+Shift+L', action: saveLayoutAs },
+        { label: 'Save layout as…', key: 'Ctrl+Alt+L', action: saveLayoutAs },
         '-', { header: 'PRESETS (current workspace)' },
         ...Object.keys(PRESETS).map((n) => ({ label: n, action: () => applyPreset(n) })),
         '-', { header: 'SAVED' },
@@ -238,15 +316,27 @@ function buildTopbar() {
     ]
   };
   const menuBar = h('div.menu');
-  for (const [name, items] of Object.entries(menus)) {
+  const topButtons = [];
+  const entries = Object.entries(menus);
+  // Opens top-bar menu i. From the keyboard (F10 / Alt) the first item is highlighted and ←/→ move to
+  // the neighbouring menus, like a desktop menu bar.
+  openTopMenu = async (i, keyboard = false) => {
+    i = (i + entries.length) % entries.length;
+    const b = topButtons[i];
+    topButtons.forEach((x) => x.classList.remove('open'));
+    const r = b.getBoundingClientRect();
+    b.classList.add('open');
+    menu(r.left, r.bottom, await entries[i][1](), { keyboard, onLeft: () => openTopMenu(i - 1, true), onRight: () => openTopMenu(i + 1, true), onClose: () => b.classList.remove('open') });
+  };
+  entries.forEach(([name], i) => {
     const b = h('button', name);
-    b.addEventListener('mousedown', async (e) => { e.preventDefault(); e.stopPropagation(); const r = b.getBoundingClientRect(); b.classList.add('open'); menu(r.left, r.bottom, await items()); const off = () => { b.classList.remove('open'); document.removeEventListener('mousedown', off, true); }; setTimeout(() => document.addEventListener('mousedown', off, true), 0); });
+    b.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); openTopMenu(i, false); });
+    topButtons.push(b);
     menuBar.appendChild(b);
-  }
+  });
   const projEl = h('span.proj', { on: { click: pickProject } });
   const branchEl = h('span.branch');
   const ws = h('div.ws');
-  for (let i = 0; i < wm.workspaceCount(); i++) ws.appendChild(h('button', { title: `Workspace ${i + 1}  (Ctrl+Shift+${i + 1})`, on: { click: () => wm.switchWorkspace(i) } }, String(i + 1)));
   const meter = (label) => { const c = h('canvas'); const v = h('b', '—'); return { el: h('div.meter', label, c, v), c, v }; };
   const mCpu = meter('CPU'); const mMem = meter('MEM'); const mNet = meter('NET');
   const meters = h('div.meters', { on: { click: () => wm.open('sysmon') }, style: { cursor: 'pointer' } }, mCpu.el, mMem.el, mNet.el);
@@ -255,7 +345,7 @@ function buildTopbar() {
     h('button', { html: icon('min'), on: { click: () => call('app:minimize') } }),
     h('button', { html: icon('max'), on: { click: () => call('app:maximize') } }),
     h('button.x', { html: icon('close'), on: { click: quit } }));
-  bar.append(h('div.brand', { html: icon('logo') + 'PHANTOM', on: { click: commandPalette }, title: 'Command palette (Ctrl+Shift+P)' }), menuBar,
+  bar.append(h('div.brand', { html: icon('logo') + '<span class="bn">Elysius</span><small class="bi">IDE</small>', on: { click: commandPalette }, title: 'Command palette (Ctrl+Shift+P)' }), menuBar,
     h('div.drag', projEl, branchEl), ws, meters, clock, wctl);
   if (platform === 'darwin') wctl.style.display = 'none';
 
@@ -265,8 +355,22 @@ function buildTopbar() {
     branchEl.querySelector('svg') && Object.assign(branchEl.querySelector('svg').style, { width: '10px', height: '10px', verticalAlign: '-1px' });
   };
   bus.on('project:meta', meta); bus.on('project:changed', meta); meta();
-  const wsSync = () => [...ws.children].forEach((b, i) => { b.classList.toggle('on', i === wm.active); b.classList.toggle('has', wm.windows.some((w) => w.ws === i)); });
-  bus.on('wm:changed', wsSync); wsSync();
+  const wsSync = () => {
+    ws.innerHTML = '';
+    for (let i = 0; i < wm.workspaceCount(); i++) {
+      const sp = spaces[i];
+      ws.appendChild(h('button' + (i === wm.active ? '.on' : '') + (wm.windows.some((w) => w.ws === i) ? '.has' : ''), {
+        title: `${nameOf(i)}${sp && sp.folder ? '\n' + sp.folder : ''}\nCtrl+Alt+${i + 1} · right-click for options`,
+        on: { click: () => wm.switchWorkspace(i), contextmenu: (e) => { e.preventDefault(); e.stopPropagation(); workspaceMenu(i, e.clientX, e.clientY + 8); } }
+      }, String(i + 1)));
+    }
+    if (wm.workspaceCount() < wm.maxWorkspaces()) ws.appendChild(h('button.add', { title: 'New workspace with its own folder', on: { click: () => newWorkspaceWithWindows() } }, '+'));
+    ws.appendChild(h('span.ws-name', { title: 'Workspace options', on: { click: (e) => workspaceMenu(wm.active, e.clientX - 120, e.clientY + 12) } }, nameOf(wm.active)));
+  };
+  let wsKey = '';
+  // Rebuild only when something shown here changed (wm:changed fires on every focus).
+  const wsMaybe = () => { const k = JSON.stringify([wm.active, spaces, [...new Set(wm.windows.map((w) => w.ws))].sort()]); if (k !== wsKey) { wsKey = k; wsSync(); } };
+  bus.on('wm:changed', wsMaybe); bus.on('ws:changed', wsMaybe); wsMaybe();
   const tick = () => {
     const d = new Date();
     clock.innerHTML = `<span>${d.toISOString().slice(0, 10)}</span>${d.toTimeString().slice(0, 8)}`;
@@ -282,6 +386,28 @@ function buildTopbar() {
     plot(mNet.c, [{ data: last.map((x) => x.net.rx_sec + x.net.tx_sec), color: getComputedStyle(document.documentElement).getPropertyValue('--amber').trim() }], { grid: false, points: 40 });
     meters.title = `cpu ${pct(s.cpu.load, 1)} · mem ${bytes(s.mem.used)}/${bytes(s.mem.total)} · ↓${rate(s.net.rx_sec)} ↑${rate(s.net.tx_sec)}`;
   });
+}
+
+// ───────── workspaces ─────────
+function workspaceMenu(i, x, y) {
+  menu(x, y, [
+    { header: nameOf(i) },
+    { label: 'Switch to it', check: i === wm.active, action: () => wm.switchWorkspace(i), key: `Ctrl+Alt+${i + 1}` },
+    { label: 'Rename…', action: () => renameWorkspace(i) },
+    { label: 'Change folder…', action: () => setWorkspaceFolder(i) },
+    { label: 'Open folder in file manager', disabled: !(spaces[i] && spaces[i].folder), action: () => call('fs:openNative', spaces[i].folder).catch(fail) },
+    '-',
+    { label: 'New workspace…', action: () => newWorkspaceWithWindows(), disabled: wm.workspaceCount() >= wm.maxWorkspaces() },
+    { label: 'Delete workspace…', danger: true, action: () => deleteWorkspace(i), disabled: wm.workspaceCount() <= 1 }
+  ]);
+}
+/** A new workspace starts with an explorer, an editor and a terminal pointing at its folder. */
+async function newWorkspaceWithWindows() {
+  const i = await newWorkspace();
+  if (i === null) return;
+  await wm.restoreLayout({ v: 1, active: i, desk: { w: 1, h: 1 }, windows: [
+    ['explorer', 0, 0, 0.2, 1], ['terminal', 0.2, 0.68, 0.8, 0.32], ['editor', 0.2, 0, 0.8, 0.68]
+  ].map(([app, x, y, w, hh]) => ({ app, ws: i, rect: { x, y, w, h: hh }, state: {}, focused: app === 'editor' })) }, { replace: false });
 }
 
 // ───────── dock ─────────
@@ -301,7 +427,7 @@ function buildDock() {
         e.preventDefault();
         const wins = wm.ofApp(id);
         menu(e.clientX, e.clientY, [{ header: app.title }, { label: 'New window', action: () => wm.open(id) },
-          ...(wins.length ? ['-', ...wins.map((w) => ({ label: `${w.title}${w.sub ? ' · ' + w.sub.slice(-28) : ''}  [ws ${w.ws + 1}]`, action: () => { wm.switchWorkspace(w.ws); wm.restore(w); wm.focus(w); } })), '-', { label: `Close all (${wins.length})`, danger: true, action: () => wins.forEach((w) => wm.close(w)) }] : [])]);
+          ...(wins.length ? ['-', ...wins.map((w) => ({ label: `${w.title}${w.sub ? ' · ' + w.sub.slice(-28) : ''}  [${nameOf(w.ws)}]`, action: () => { wm.switchWorkspace(w.ws); wm.restore(w); wm.focus(w); } })), '-', { label: `Close all (${wins.length})`, danger: true, action: () => wins.forEach((w) => wm.close(w)) }] : [])]);
       });
       tooltip(b, app.title, app.key || '');
       dock.appendChild(b);
@@ -330,9 +456,8 @@ function buildTaskbar() {
   const render = () => {
     const list = wm.windows.filter((w) => w.ws === wm.active).sort((a, b) => a.id - b.id);
     tasks.innerHTML = '';
-    for (const [index, w] of list.entries()) {
-      const shortcut = index < 9 ? ` · Ctrl+${index + 1}` : '';
-      const b = h('button.task' + (w === wm.focused ? '.focus' : '') + (w.min ? '.min' : ''), { 'data-win': w.id, title: `${w.title}${w.sub ? ' — ' + w.sub : ''}${shortcut}`, html: `${icon(w.app.icon)}<span>${esc(w.title)}${w.sub ? ' <span class="c-dim">' + esc(basename(w.sub)) + '</span>' : ''}</span>${w.pinned ? '<span class="pin">▲</span>' : ''}` });
+    for (const [n, w] of list.entries()) {
+      const b = h('button.task' + (w === wm.focused ? '.focus' : '') + (w.min ? '.min' : ''), { 'data-win': w.id, title: `${w.title}${w.sub ? ' — ' + w.sub : ''}`, html: `${n < 9 ? `<i class="tnum">${n + 1}</i>` : ''}${icon(w.app.icon)}<span>${esc(w.title)}${w.sub ? ' <span class="c-dim">' + esc(basename(w.sub)) + '</span>' : ''}</span>${w.pinned ? '<span class="pin">▲</span>' : ''}` });
       b.addEventListener('click', () => { if (w === wm.focused && !w.min) wm.minimize(w); else { wm.restore(w); wm.focus(w); } });
       b.addEventListener('auxclick', (e) => { if (e.button === 1) wm.close(w); });
       b.addEventListener('contextmenu', (e) => { e.preventDefault(); wm.windowMenu(w, e.clientX, e.clientY - 300); });
@@ -343,7 +468,7 @@ function buildTaskbar() {
   const st = { pty: null, events: 0, tasks: 0 };
   const renderStatus = () => {
     const total = wm.windows.length;
-    status.innerHTML = `<span>${total} win · ws ${wm.active + 1}</span>` +
+    status.innerHTML = `<span>${total} win · ws ${wm.active + 1} ${esc(nameOf(wm.active))}</span>` +
       (st.tasks ? `<span class="warn"><span class="spin"></span> ${st.tasks} task${st.tasks > 1 ? 's' : ''}</span>` : '') +
       (st.pty ? `<span class="${st.pty.native ? 'ok' : 'warn'}" title="${st.pty.native ? 'node-pty' : esc(st.pty.error || '')}">pty:${st.pty.native ? 'native' : 'bridge'}</span>` : '') +
       (live.session.role ? `<button class="ok live-status" title="live session">⇄ LIVE ${live.session.peers.length}</button>` : '') +
@@ -354,6 +479,7 @@ function buildTaskbar() {
   bus.on('tasks:started', () => call('tasks:running').then((r) => { st.tasks = r.length; renderStatus(); }));
   bus.on('wm:changed', renderStatus);
   bus.on('collab:changed', renderStatus);
+  bus.on('ws:changed', renderStatus);
   status.addEventListener('click', (e) => { if (e.target.closest('.live-status')) wm.open('collab'); });
   renderStatus();
 }
@@ -361,128 +487,121 @@ function buildTaskbar() {
 function buildWallpaper() {
   const wp = document.getElementById('wallpaper');
   const sig = h('div.sig');
-  const hint = h('div.hint');
-  const commandHints = '<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> command palette &nbsp;·&nbsp; <kbd>Ctrl</kbd>+<kbd>`</kbd> terminal &nbsp;·&nbsp; <kbd>Ctrl</kbd>+<kbd>O</kbd> open project &nbsp;·&nbsp; <kbd>F5</kbd> run<br>drag windows to screen edges to snap · <kbd>Alt</kbd> while dragging disables magnets';
-  const panReset = h('button.wallpaper-pan-reset', { type: 'button', title: 'Reset desktop viewport position', 'aria-label': 'Reset desktop viewport position' }, 'RESET VIEW');
-  const controls = h('div.wallpaper-controls', { role: 'group', 'aria-label': 'Desktop viewport controls' }, panReset);
-  wp.append(sig, hint, controls);
-
-  const desktop = document.getElementById('desktop');
-  let panDrag = null;
-  let suppressContextMenu = false;
-  const drawWallpaper = () => {
-    const { panX, panY } = wm.viewport;
-    wp.style.setProperty('--wallpaper-grid-size', '32px');
-    wp.style.setProperty('--wallpaper-pan-x', `${panX}px`);
-    wp.style.setProperty('--wallpaper-pan-y', `${panY}px`);
-  };
-  bus.on('wm:viewport', drawWallpaper);
-  panReset.addEventListener('click', () => {
-    wm.setViewportTransform(1, 0, 0);
-    wm.changed('viewport');
-  });
-  controls.addEventListener('contextmenu', (event) => { event.preventDefault(); event.stopPropagation(); });
-  desktop.addEventListener('pointerdown', (event) => {
-    if (event.target !== desktop && event.target !== wp) return;
-    if (event.button !== 1 && event.button !== 2) return;
-    event.preventDefault();
-    panDrag = {
-      pointerId: event.pointerId,
-      button: event.button,
-      startX: event.clientX,
-      startY: event.clientY,
-      panX: wm.viewport.panX,
-      panY: wm.viewport.panY,
-      moved: false
-    };
-    desktop.classList.add('wallpaper-panning');
-    desktop.setPointerCapture(event.pointerId);
-  }, true);
-  window.addEventListener('pointermove', (event) => {
-    if (!panDrag || panDrag.pointerId !== event.pointerId) return;
-    const dx = event.clientX - panDrag.startX;
-    const dy = event.clientY - panDrag.startY;
-    panDrag.moved ||= Math.abs(dx) > 3 || Math.abs(dy) > 3;
-    if (!panDrag.moved) return;
-    wm.setViewportTransform(wm.viewport.zoom, panDrag.panX + dx, panDrag.panY + dy);
-  });
-  const finishPan = (event) => {
-    if (!panDrag || panDrag.pointerId !== event.pointerId) return;
-    suppressContextMenu = panDrag.button === 2 && panDrag.moved;
-    const moved = panDrag.moved;
-    panDrag = null;
-    desktop.classList.remove('wallpaper-panning');
-    if (moved) wm.changed('viewport');
-    if (suppressContextMenu) setTimeout(() => { suppressContextMenu = false; }, 350);
-  };
-  window.addEventListener('pointerup', finishPan);
-  window.addEventListener('pointercancel', finishPan);
-  desktop.addEventListener('contextmenu', (event) => {
-    if (!suppressContextMenu && !(panDrag?.button === 2 && panDrag.moved)) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    suppressContextMenu = false;
-  }, true);
+  const hint = h('div.hint', { html: '<kbd>F1</kbd> all shortcuts &nbsp;·&nbsp; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> commands &nbsp;·&nbsp; <kbd>Alt</kbd>+<kbd>T</kbd> terminal, <kbd>Alt</kbd>+<kbd>C</kbd> code: <kbd>Alt</kbd> + first letter opens any tool<br><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>/<kbd>D</kbd> window left/right &nbsp;·&nbsp; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> free look &nbsp;·&nbsp; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+arrows snap &nbsp;·&nbsp; <kbd>F5</kbd> run · drag the empty desktop to move around' });
+  wp.append(sig, hint);
   const upd = () => {
     const s = telemetry.static;
-    sig.innerHTML = `<b>PHANTOM</b>${s ? `${esc(s.user)}@${esc(s.hostname)} · ${esc(s.distro)} · ${esc(s.cpuModel)} × ${s.cores}` : ''}`;
-    const hasWindows = wm.windows.some((w) => w.visible);
-    hint.innerHTML = `${commandHints}<br>middle/right-drag desktop to move the viewport`;
-    hint.style.display = hasWindows ? 'none' : '';
-    controls.hidden = false;
+    sig.innerHTML = `<b>Elysius<small>IDE</small></b>${s ? `${esc(s.user)}@${esc(s.hostname)} · ${esc(s.distro)} · ${esc(s.cpuModel)} × ${s.cores}` : ''}`;
+    hint.style.display = wm.windows.some((w) => w.visible) ? 'none' : '';
   };
-  bus.on('wm:changed', upd);
-  bus.on('settings:changed', (key) => { if (key === 'grid') upd(); });
-  setTimeout(upd, 1500);
-  drawWallpaper();
-  upd();
+  bus.on('wm:changed', upd); setTimeout(upd, 1500); upd();
 }
 
+// ───────── window switcher (Ctrl+Tab) ─────────
+// Hold Ctrl and tap Tab to walk the windows of this workspace in most-recently-used order;
+// release Ctrl to switch. Shift+Tab walks backwards, Esc cancels, a click picks directly.
+let sw = null;
+function switcherStep(dir) {
+  if (!sw) {
+    const cur = wm.windows.filter((w) => w.ws === wm.active && !w.closed);
+    if (!cur.length) return;
+    const list = [...wm.history].reverse().filter((w) => cur.includes(w));
+    for (const w of [...cur].sort((a, b) => b.z - a.z)) if (!list.includes(w)) list.push(w);
+    if (list.length === 1) { wm.restore(list[0]); wm.focus(list[0]); return; }
+    sw = { list, i: 0, el: h('div.wswitch'), shown: false };
+    sw.timer = setTimeout(() => { if (sw) { sw.shown = true; sw.el.classList.add('on'); } }, 120); // quick taps don't flash
+    document.getElementById('overlay-root').appendChild(sw.el);
+  }
+  sw.i = (sw.i + dir + sw.list.length) % sw.list.length;
+  renderSwitcher();
+}
+function renderSwitcher() {
+  sw.el.innerHTML = '';
+  sw.el.appendChild(h('div.wswitch-hd', `WINDOWS · workspace ${wm.active + 1}`, h('span.sp'), h('span.c-mute', 'Ctrl+Tab next · Shift back · release Ctrl to switch')));
+  const grid = h('div.wswitch-grid');
+  sw.list.forEach((w, i) => {
+    const card = h('div.wswitch-it' + (i === sw.i ? '.on' : '') + (w.min ? '.min' : ''), { html: `<span class="ic">${icon(w.app.icon)}</span><b>${esc(w.title)}</b><span class="c-dim">${esc(w.sub || (w.min ? 'minimized' : w.app.title))}</span>` });
+    card.addEventListener('mousedown', (e) => { e.preventDefault(); sw.i = i; switcherCommit(); });
+    grid.appendChild(card);
+  });
+  sw.el.appendChild(grid);
+}
+function switcherCommit() {
+  if (!sw) return;
+  const w = sw.list[sw.i]; clearTimeout(sw.timer); sw.el.remove(); sw = null;
+  if (w && !w.closed) { wm.restore(w); wm.focus(w); }
+}
+function switcherCancel() { if (!sw) return; clearTimeout(sw.timer); sw.el.remove(); sw = null; }
+
 // ───────── keyboard ─────────
+const overlayOpen = () => !!document.querySelector('#overlay-root .modal, #overlay-root .palette');
+let openTopMenu = null;
 function keybindings() {
-  on('app:cycleWindows', (direction) => wm.cycle(direction === -1 ? -1 : 1));
-  on('app:kioskError', (message) => fail(message, 'HARD FULLSCREEN'));
-  document.addEventListener('keydown', (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.key !== 'Tab' && e.code !== 'Tab')) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    wm.cycle(e.shiftKey ? -1 : 1);
+  // F10, or tapping Alt on its own, opens the top-bar menus (as in desktop apps). Shift+F10 or the
+  // context-menu key opens the focused window's menu.
+  let altClean = false;
+  addEventListener('keydown', (e) => { altClean = e.key === 'Alt' && !e.ctrlKey && !e.shiftKey && !e.metaKey && !e.repeat; }, true);
+  addEventListener('pointerdown', () => { altClean = false; }, true);
+  addEventListener('blur', () => { altClean = false; });
+  addEventListener('keyup', (e) => {
+    if (e.key !== 'Alt' || !altClean) return;
+    altClean = false;
+    if (overlayOpen() || isFormField(document.activeElement) || document.activeElement.closest('.monaco-editor, .xterm')) return;
+    if (menuOpen()) closeMenu(); else if (openTopMenu) openTopMenu(0, true);
   }, true);
+  addEventListener('keydown', (e) => {
+    if (e.key === 'F10' && !e.shiftKey && !e.ctrlKey && !e.altKey && !document.body.dataset.debugActive) { e.preventDefault(); e.stopPropagation(); if (menuOpen()) closeMenu(); else if (openTopMenu && !overlayOpen()) openTopMenu(0, true); }
+    else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
+      if (document.activeElement && document.activeElement.closest('.monaco-editor')) return; // the editor has its own
+      const w = wm.focused; if (!w || overlayOpen()) return;
+      e.preventDefault(); e.stopPropagation();
+      const r = w.titleEl.getBoundingClientRect();
+      wm.windowMenu(w, r.left + 8, r.bottom, { keyboard: true });
+    }
+  }, true);
+  on('app:shortcut', ({ action }) => {
+    if (overlayOpen()) return;
+    if (action === 'free') toggleFree();
+    else focusDir(action);
+  });
   document.addEventListener('keydown', (e) => {
     const ctrl = e.ctrlKey || e.metaKey; const k = e.key;
     const f = wm.focused;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
-    if (ctrl && e.shiftKey && !e.altKey && /^[1-4]$/.test(k)) { stop(); wm.switchWorkspace(Number(k) - 1); }
-    else if (ctrl && !e.altKey && !e.shiftKey && /^[1-9]$/.test(k)) {
-      stop();
-      const task = document.querySelector(`#taskbar .tasks .task:nth-child(${Number(k)})`);
-      const win = task && wm.windows.find((item) => item.id === Number(task.dataset.win));
-      if (win) {
-        if (win.min) wm.restore(win);
-        wm.focus(win);
-      }
+    if (sw) {
+      if (k === 'Tab') { stop(); switcherStep(e.shiftKey ? -1 : 1); return; }
+      if (k === 'Escape') { stop(); switcherCancel(); return; }
+      if (k === 'Enter') { stop(); switcherCommit(); return; }
+      if (k === 'ArrowRight' || k === 'ArrowDown') { stop(); switcherStep(1); return; }
+      if (k === 'ArrowLeft' || k === 'ArrowUp') { stop(); switcherStep(-1); return; }
+      if (k === 'Control' || k === 'Meta' || k === 'Shift') return;
+      switcherCommit();
     }
-    else if (ctrl && e.shiftKey && !e.altKey && (k === 'D' || k === 'd')) {
-      stop();
-      if (f) wm.duplicate(f).catch((error) => fail(error, 'DUPLICATE WINDOW'));
-    }
-    else if (ctrl && e.shiftKey && !e.altKey && (k === 'R' || k === 'r')) {
-      stop();
-      wm.closeOthers(f).catch((error) => fail(error, 'CLOSE OTHER WINDOWS'));
-    }
+    const plainCtrl = ctrl && !e.altKey;
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+    // e.code = the physical key, so these also work with a Greek (or other non-Latin) layout active.
+    // Ctrl+Shift = moving between windows.
+    const shiftKey = plainCtrl && e.shiftKey ? { KeyD: () => focusDir('right'), KeyA: () => focusDir('left'), KeyW: () => focusDir('up'), KeyS: () => focusDir('down'), KeyF: toggleFree, KeyT: () => { if (!reopenClosed()) toast('no closed windows to reopen', 'info', 'WINDOW', 1500); }, KeyN: duplicateFocused }[e.code] : null;
+    // Alt + first letter = a tool. Inside a terminal, Alt+letters belong to the shell; in the editor,
+    // Shift+Alt+letters keep their editing meaning (format, block comment…).
+    const inTerm = !!(document.activeElement && document.activeElement.closest('.xterm'));
+    const inEditor = !!(document.activeElement && document.activeElement.closest('.monaco-editor'));
+    const toolLetter = e.altKey && !ctrl && !e.metaKey && !inTerm && !(e.shiftKey && inEditor) && /^Key[A-Z]$/.test(e.code) && TOOL_KEYS[e.code.slice(3)] ? e.code.slice(3) : null;
+    if (toolLetter) { stop(); if (!overlayOpen() && !e.repeat) toolKey(toolLetter, e.shiftKey); return; }
+    if (k === 'F1' && !ctrl && !e.altKey && !e.shiftKey) { stop(); showShortcuts(); return; }
+    // Ctrl+Shift+S stays "Save as" while an editor has the keyboard.
+    if (shiftKey && e.code === 'KeyS' && f && f.app.id === 'editor') { /* let Monaco handle it */ } else
+    if (plainCtrl && !e.shiftKey && digit) { stop(); if (!overlayOpen()) focusNth(Number(digit[1]) - 1); }
+    else if (shiftKey) { stop(); if (!overlayOpen() && !e.repeat) shiftKey(); }
+    else if (plainCtrl && k === 'Tab') { stop(); if (!overlayOpen()) switcherStep(e.shiftKey ? -1 : 1); }
+    else if (plainCtrl && !e.shiftKey && e.code === 'KeyN' && !(f && f.app.id === 'terminal')) { stop(); if (!overlayOpen()) newFile().catch(fail); }
+    else if (plainCtrl && !e.shiftKey && (k === 'w' || k === 'W' || e.code === 'KeyW')) { stop(); if (f && !overlayOpen()) wm.close(f); }
     else if (ctrl && e.shiftKey && (k === 'P' || k === 'p')) { stop(); commandPalette(); }
     else if (ctrl && !e.shiftKey && !e.altKey && (k === 'k' || k === 'K') && !(f && f.app.id === 'terminal')) { stop(); commandPalette(); }
     else if (ctrl && !e.shiftKey && !e.altKey && (k === 'p' || k === 'P')) { stop(); quickOpen(); }
     else if (ctrl && !e.shiftKey && (k === 'o' || k === 'O')) { stop(); pickProject(); }
     else if (ctrl && k === '`') { stop(); wm.open('terminal', { state: { cwd: project.root } }); }
-    else if (ctrl && e.shiftKey && (k === 'F' || k === 'f')) { stop(); wm.open('search'); }
-    else if (ctrl && e.shiftKey && (k === 'E' || k === 'e')) { stop(); wm.open('explorer'); }
-    else if (ctrl && e.shiftKey && (k === 'G' || k === 'g')) { stop(); wm.open('git'); }
-    else if (ctrl && e.shiftKey && (k === 'L' || k === 'l')) { stop(); saveLayoutAs(); }
-    else if (ctrl && !e.shiftKey && !e.altKey && (k === 'W' || k === 'w')) { stop(); if (f) wm.close(f); }
-    else if (ctrl && e.shiftKey && (k === 'W' || k === 'w')) { stop(); if (f) wm.close(f); }
     else if (ctrl && k === ',') { stop(); wm.open('settings'); }
-    else if (e.altKey && (k === '`' || e.code === 'Backquote')) { stop(); wm.cycle(e.shiftKey ? -1 : 1); }
     else if (k === 'F5') {
       if (ctrl && e.shiftKey) { stop(); run.restart(); }
       else if (e.shiftKey) { stop(); run.stop(); }
@@ -490,21 +609,26 @@ function keybindings() {
       else if (!document.body.dataset.debugActive) { stop(); run.start({ debug: true }); }
       // with a live debug session, plain F5 falls through to the debugger (continue / pause)
     }
-    else if (k === 'F11' && !document.body.dataset.debugPaused) { stop(); toggleFullscreen(); }
-    else if (k === 'F12') { stop(); call('app:devtools'); }
-    else if (ctrl && e.altKey && /^Digit[1-4]$/.test(e.code)) { stop(); const i = Number(e.code.slice(5)) - 1; if (e.shiftKey && f) wm.moveToWorkspace(f, i); else wm.switchWorkspace(i); }
-    else if (ctrl && e.altKey && (k === 't' || k === 'T')) { stop(); wm.tile(); }
-    else if (ctrl && e.altKey && (k === 'd' || k === 'D')) { stop(); wm.showDesktop(); }
-    else if (ctrl && e.altKey && e.shiftKey && f && k.startsWith('Arrow')) {
-      stop();
-      const z = f.snapZone; const m = f.max;
-      if (k === 'ArrowLeft') wm.snap(f, z === 'right' ? 'center' : z === 'tl' || z === 'bl' ? z : 'left');
-      else if (k === 'ArrowRight') wm.snap(f, z === 'left' ? 'center' : z === 'tr' || z === 'br' ? z : 'right');
-      else if (k === 'ArrowUp') { if (z === 'left') wm.snap(f, 'tl'); else if (z === 'right') wm.snap(f, 'tr'); else if (z === 'bl') wm.snap(f, 'left'); else if (z === 'br') wm.snap(f, 'right'); else wm.maximize(f); }
-      else if (k === 'ArrowDown') { if (m) wm.unmaximize(f); else if (z === 'left') wm.snap(f, 'bl'); else if (z === 'right') wm.snap(f, 'br'); else if (z === 'tl') wm.snap(f, 'left'); else if (z === 'tr') wm.snap(f, 'right'); else wm.minimize(f); }
+    else if (k === 'F11' && !document.body.dataset.debugPaused) { stop(); call('app:fullscreen'); }
+    else if (ctrl && e.altKey && /^Digit[1-9]$/.test(e.code)) { stop(); const i = Number(e.code.slice(5)) - 1; if (e.shiftKey && f) wm.moveToWorkspace(f, i); else wm.switchWorkspace(i); }
+    else if (ctrl && e.altKey && e.code === 'KeyT') { stop(); wm.tile(); }
+    else if (ctrl && e.altKey && e.code === 'KeyD') { stop(); wm.showDesktop(); }
+    else if (ctrl && e.altKey && e.code === 'KeyB') { stop(); if (!overlayOpen() && !e.repeat) newBoard({ adopt: e.shiftKey }); }
+    else if (ctrl && e.altKey && (k === 'PageDown' || k === 'PageUp')) { stop(); wm.stepBoard(k === 'PageDown' ? 1 : -1); }
+    else if (ctrl && e.altKey && e.code === 'KeyC') { stop(); closeAllButCode(); }
+    else if (ctrl && e.altKey && e.code === 'KeyL') { stop(); saveLayoutAs(); }
+    else if (ctrl && e.altKey && k === 'Home') { stop(); goHome(); }
+    else if (ctrl && e.altKey && e.shiftKey && k.startsWith('Arrow')) { stop(); panStep(k); }
+    else if (ctrl && !e.shiftKey && f && k.startsWith('Arrow') && (e.altKey || (settings.ctrlArrowSnap && !overlayOpen() && !isFormField(e.target)))) {
+      // Ctrl+arrows (like Win+arrows) and Ctrl+Alt+arrows: halves → quarters, ↑ maximize, ↓ restore / minimize.
+      stop(); wm.arrowSnap(f, k);
     }
   }, true);
+  document.addEventListener('keyup', (e) => { if (sw && (e.key === 'Control' || e.key === 'Meta')) switcherCommit(); }, true);
+  addEventListener('blur', () => switcherCommit());
 }
+// Plain text boxes (filters, forms) keep Ctrl+arrow word jumps; Monaco and xterm don't count.
+const isFormField = (t) => !!(t && t.matches && t.matches('input:not([type=checkbox]):not([type=range]), select, textarea.inp, textarea:not(.inputarea):not(.xterm-helper-textarea)'));
 
 async function quit() {
   const dirty = dirtyDocs();
@@ -516,24 +640,24 @@ async function quit() {
 // ───────── boot ─────────
 export async function boot() {
   const el = document.getElementById('boot');
-  if (!settings.boot) return;
+  if (!settings.boot || THEMES[settings.theme]?.style === 'minimal') return; // the boot log is part of the hacker look
   el.classList.add('on');
   const pre = h('pre'); const logo = h('pre.logo');
   logo.textContent = [
-    '██████╗ ██╗  ██╗ █████╗ ███╗   ██╗████████╗ ██████╗ ███╗   ███╗',
-    '██╔══██╗██║  ██║██╔══██╗████╗  ██║╚══██╔══╝██╔═══██╗████╗ ████║',
-    '██████╔╝███████║███████║██╔██╗ ██║   ██║   ██║   ██║██╔████╔██║',
-    '██╔═══╝ ██╔══██║██╔══██║██║╚██╗██║   ██║   ██║   ██║██║╚██╔╝██║',
-    '██║     ██║  ██║██║  ██║██║ ╚████║   ██║   ╚██████╔╝██║ ╚═╝ ██║',
-    '╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝    ╚═════╝ ╚═╝     ╚═╝'
+    '███████╗██╗  ██╗   ██╗███████╗██╗██╗   ██╗███████╗',
+    '██╔════╝██║  ╚██╗ ██╔╝██╔════╝██║██║   ██║██╔════╝',
+    '█████╗  ██║   ╚████╔╝ ███████╗██║██║   ██║███████╗',
+    '██╔══╝  ██║    ╚██╔╝  ╚════██║██║██║   ██║╚════██║',
+    '███████╗███████╗██║   ███████║██║╚██████╔╝███████║',
+    '╚══════╝╚══════╝╚═╝   ╚══════╝╚═╝ ╚═════╝ ╚══════╝'
   ].join('\n');
-  el.append(logo, pre, h('div.skip', 'press any key to skip'));
+  el.append(logo, h('div.logo-ide', 'integrated development environment'), pre, h('div.skip', 'press any key to skip'));
   let skip = false;
   const sk = () => { skip = true; };
   addEventListener('keydown', sk, { once: true }); el.addEventListener('click', sk, { once: true });
   const line = async (html, ms = 60) => { pre.innerHTML += html + '\n'; if (!skip) await new Promise((r) => setTimeout(r, ms)); };
   const [info, sys] = await Promise.all([call('app:info').catch(() => null), call('sys:static').catch(() => null)]);
-  await line('<span class="dim">[ 0.000000]</span> phantom workstation kernel — interface layer v1.0');
+  await line('<span class="dim">[ 0.000000]</span> elysius workstation kernel — interface layer v1.0');
   if (sys) {
     await line(`<span class="dim">[ 0.004113]</span> host      <span class="ok">${esc(sys.user)}@${esc(sys.hostname)}</span>  ${esc(sys.distro)}  ${esc(sys.kernel)} ${esc(sys.arch)}`);
     await line(`<span class="dim">[ 0.009260]</span> cpu       ${esc(sys.cpuModel)} × ${sys.cores}`);
@@ -553,6 +677,14 @@ export async function boot() {
   setTimeout(() => el.remove(), 320);
 }
 
+let fsQueue = Promise.resolve(); let wasAppFullscreen = false;
+bus.on('wm:fullscreen', (on) => {
+  fsQueue = fsQueue.then(async () => {
+    if (on) wasAppFullscreen = await call('app:fullscreen', true);
+    else await call('app:fullscreen', !!wasAppFullscreen);
+  }).catch(() => {});
+});
+
 export function initShell() {
   buildTopbar();
   buildDock();
@@ -565,12 +697,18 @@ export function initShell() {
     if (e.target === document.getElementById('desktop') || e.target.id === 'wallpaper' || e.target.closest('#wallpaper')) {
       menu(e.clientX, e.clientY, [
         { header: 'DESKTOP' },
-        { label: 'New terminal', key: 'Ctrl+`', action: () => wm.open('terminal', { state: { cwd: project.root } }) },
+        { label: 'New terminal', key: 'Alt+Shift+T', action: () => wm.open('terminal', { state: { cwd: project.root } }) },
         { label: 'New editor', action: () => wm.open('editor') },
+        { label: 'New web app (YouTube, Spotify, docs…)', action: () => wm.open('web') },
+        { label: 'New desktop app (any program or file)', action: () => wm.open('native') },
         { label: 'Command palette', key: 'Ctrl+Shift+P', action: commandPalette },
         '-',
         { label: 'Tile windows', action: () => wm.tile() },
         { label: 'Cascade windows', action: () => wm.cascade() },
+        { label: 'New empty board', key: 'Ctrl+Alt+B', action: () => newBoard(), disabled: !wm.canvasOn() },
+        { label: 'New board from these windows', key: 'Ctrl+Alt+Shift+B', action: () => newBoard({ adopt: true }), disabled: !wm.canvasOn() },
+        { label: 'Back to the start of the canvas', key: 'Ctrl+Alt+Home', action: goHome, disabled: !wm.canvasOn() },
+        { label: 'Free look (drag to move, wheel to zoom)', key: 'Ctrl+Shift+F', action: toggleFree, disabled: !wm.canvasOn() },
         { label: 'Save layout…', action: saveLayoutAs },
         '-', { header: 'PRESETS' },
         ...Object.keys(PRESETS).map((n) => ({ label: n, action: () => applyPreset(n) }))

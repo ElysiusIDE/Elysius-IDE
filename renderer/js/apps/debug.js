@@ -1,4 +1,5 @@
-// Debugger (Node.js / Chrome DevTools Protocol): breakpoints, stepping, call stack, scopes, eval console.
+// Debugger: JavaScript (Chrome DevTools Protocol), Python, C, C++, Rust, Go and C# (debug adapters).
+// Breakpoints, stepping, call stack, scopes, eval console.
 import { h, icon, esc, basename, rel } from '../core/dom.js';
 import { call, on, bus } from '../core/api.js';
 import { project } from '../core/project.js';
@@ -7,10 +8,10 @@ import { prompt, fail, toast } from '../core/ui.js';
 import { wm } from '../core/wm.js';
 
 export default {
-  id: 'debug', title: 'Debugger', icon: 'debug', desc: 'Node.js debugger', size: [560, 640], min: [360, 300],
+  id: 'debug', title: 'Debugger', icon: 'debug', desc: 'Debug JavaScript, Python, C/C++, Rust, Go, C#', size: [560, 640], min: [360, 300],
   async create(win, state) {
     let session = null; let paused = null; let frameIdx = 0; const offs = [];
-    const program = h('input.inp', { value: state.program || '', placeholder: 'program to debug (.js / .mjs)', style: { flex: 1 }, spellcheck: false });
+    const program = h('input.inp', { value: state.program || '', placeholder: 'file to debug (.js .py .c .cpp .rs .go .cs)', style: { flex: 1 }, spellcheck: false });
     const args = h('input.inp', { value: state.args || '', placeholder: 'args', style: { width: '120px' }, spellcheck: false });
     const stopEntry = h('input', { type: 'checkbox', checked: !!state.stopOnEntry });
     const B = (name, title, fn) => h('button.btn.icon', { title, html: icon(name), on: { click: fn } });
@@ -61,7 +62,8 @@ export default {
       // Save dirty buffers first, like any debugger would.
       for (const d of docs.values()) if (d.dirty && d.path === file) { const { saveDoc } = await import('../core/docs.js'); await saveDoc(d); }
       out.innerHTML = ''; vars.innerHTML = ''; stack.innerHTML = '';
-      log(`▶ node --inspect-brk ${basename(file)} ${args.value}`, 'c-dim');
+      const kind = /\.(m?js|cjs)$/i.test(file) ? 'node --inspect-brk' : /\.pyw?$/i.test(file) ? 'python (debugpy)' : /\.go$/i.test(file) ? 'dlv' : /\.(cs|csproj)$/i.test(file) ? 'netcoredbg' : 'native debugger';
+      log(`▶ ${kind} ${basename(file)} ${args.value}`, 'c-dim');
       try {
         session = await call('debug:start', { program: file, cwd: project.root && file.startsWith(project.root) ? project.root : undefined, args: args.value.trim() ? args.value.trim().split(/\s+/) : [], stopOnEntry: stopEntry.checked });
         win.setSub(`${basename(file)} · pid ${session.pid}`);

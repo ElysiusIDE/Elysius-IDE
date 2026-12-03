@@ -18,8 +18,7 @@ module.exports = (core) => {
         shell: process.env.SHELL || process.env.COMSPEC || null,
         tools: {
           git, rg: !!which('rg'), ssh: !!which('ssh'), node: !!which('node'), python: !!(which('python3') || which('python')),
-          docker: !!which('docker'), cargo: !!which('cargo'), go: !!which('go'),
-          claude: !!which('claude'), copilot: !!which('copilot'), codex: !!which('codex')
+          docker: !!which('docker'), cargo: !!which('cargo'), go: !!which('go')
         },
         electron: !!core.hooks.window
       };
@@ -28,7 +27,8 @@ module.exports = (core) => {
     'app:maximize': async () => w() && w().toggleMaximize(),
     'app:close': async () => w() && w().close(),
     'app:devtools': async () => w() && w().devtools(),
-    'app:fullscreen': async () => w() && w().fullscreen(),
+    // no argument toggles; true/false sets. Resolves to the state before the call.
+    'app:fullscreen': async (on) => (w() ? w().fullscreen(on) : false),
     'app:openExternal': async (url) => {
       if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) throw new Error('Only http(s) URLs can be opened');
       if (!core.hooks.openExternal) throw new Error('Not available in this runtime');
@@ -36,6 +36,20 @@ module.exports = (core) => {
       return true;
     },
     'app:logs': async () => core.logs(),
+    // Pop-out windows: a tool in its own window that keeps working when the main window is closed.
+    'app:popout': async (spec) => {
+      if (!core.hooks.popout) throw new Error('Not available in this runtime');
+      if (!spec || typeof spec.app !== 'string' || !/^[a-z]+$/.test(spec.app)) throw new Error('Bad window');
+      const json = JSON.stringify(spec.state || {});
+      if (json.length > 5e6) throw new Error('Window state too large');
+      return core.hooks.popout({ app: spec.app, state: JSON.parse(json), title: String(spec.title || ''), width: Number(spec.width) || 0, height: Number(spec.height) || 0, project: typeof spec.project === 'string' ? spec.project : null });
+    },
+    'app:soloSpec': async (token) => (core.hooks.soloSpec ? core.hooks.soloSpec(token) : null),
+    'app:dock': async (spec) => { if (!core.hooks.dock) throw new Error('Not available'); if (!spec || !/^[a-z]+$/.test(spec.app || '')) throw new Error('Bad window'); return core.hooks.dock({ app: spec.app, state: spec.state || {}, title: String(spec.title || '') }); },
+    'app:takeOpenPaths': async () => (core.hooks.takeOpenPaths ? core.hooks.takeOpenPaths() : []),
+    'app:takeAdopted': async () => (core.hooks.takeAdopted ? core.hooks.takeAdopted() : []),
+    'app:openMain': async () => (core.hooks.openMain ? core.hooks.openMain() : false),
+    'app:setTitle': async (t) => { if (w() && w().setTitle) w().setTitle(t); return true; },
     'app:log': async (level, message) => { core.log(['info', 'warn', 'error', 'debug'].includes(level) ? level : 'info', String(message).slice(0, 2000), 'UI'); return true; }
   };
 };

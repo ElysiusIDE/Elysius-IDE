@@ -1,5 +1,5 @@
 /*
- * PHANTOM operational transformation engine (plain-text).
+ * Elysius IDE operational transformation engine (plain-text).
  * Loaded by the renderer as a classic script (window.PhantomOT) and by the main process via require().
  *
  * An operation is a list of components applied left-to-right over the document:

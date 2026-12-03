@@ -37,7 +37,7 @@ module.exports = (core) => {
               if (lines.length) core.emit('logs:lines', { id, lines });
             } finally { await fh.close(); }
           }
-        } catch (e) { core.emit('logs:lines', { id, lines: [`[phantom] ${e.message}`] }); }
+        } catch (e) { core.emit('logs:lines', { id, lines: [`[elysius] ${e.message}`] }); }
         reading = false;
         if (again) { again = false; read(); }
       };

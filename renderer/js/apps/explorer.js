@@ -10,7 +10,7 @@ import * as live from '../core/collab.js';
 const HIDE = new Set(['.git', '.DS_Store', 'node_modules']);
 
 export default {
-  id: 'explorer', title: 'Explorer', icon: 'explorer', desc: 'Project files', size: [300, 560], min: [200, 160], key: 'Ctrl+Shift+E',
+  id: 'explorer', title: 'Explorer', icon: 'explorer', desc: 'Project files', size: [300, 560], min: [200, 160],
   async create(win, state) {
     let root = state.root || project.root;
     const open = new Set(state.open || []);
@@ -78,7 +78,13 @@ export default {
       render();
     }
 
-    function setRoot(r) { root = r; cache.clear(); open.clear(); sel = null; render(); refreshGit(); win.save(); }
+    // Expanded folders are remembered per root, so switching workspaces and back keeps the tree open.
+    const openByRoot = new Map();
+    function setRoot(r) {
+      if (root) openByRoot.set(root, [...open]);
+      root = r; cache.clear(); open.clear(); for (const p of openByRoot.get(r) || []) open.add(p);
+      sel = null; render(); refreshGit(); win.save();
+    }
 
     async function activate(row, how = 'open') {
       const p = row.dataset.path;
@@ -108,10 +114,6 @@ export default {
         { header: basename(p) },
         !isDir ? { label: 'Open', action: () => bus.emit('open-file', p, {}) } : null,
         !isDir ? { label: 'Open in new editor', action: () => bus.emit('open-file', p, { newWindow: true }) } : null,
-        !row && root ? { label: 'Open Agent Flow Here', action: async () => {
-          await wm.open('flow');
-          bus.emit('flow:add-folder', p);
-        } } : null,
         !isDir && /^(md|markdown)$/.test(e2) ? { label: 'Markdown preview', action: () => wm.open('markdown', { state: { path: p } }) } : null,
         !isDir && /^json/.test(e2) ? { label: 'JSON viewer', action: () => wm.open('json', { state: { path: p } }) } : null,
         !isDir && /\.(db|sqlite3?|db3)$/i.test(p) ? { label: 'Open in database explorer', action: () => wm.open('db', { state: { conn: { type: 'sqlite', file: p } } }) } : null,

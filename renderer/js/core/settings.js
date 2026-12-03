@@ -2,7 +2,10 @@
 import { call, bus } from './api.js';
 
 export const THEMES = {
-  phantom: { name: 'PHANTOM', desc: 'neon green on void', bg: '#050807', bg1: '#08100c', bg2: '#0b1510', bg3: '#102019', line: '#10261a', line2: '#1b4630', line3: '#2a6b49', fg: '#c5e8d2', fgHi: '#eafff2', dim: '#6b8f7a', mute: '#3f5a4b', accent: '#00ff66', cyan: '#00e5ff', amber: '#ffb000', red: '#ff3b5c', violet: '#b78cff' },
+  // Minimal themes: plain UI font, no glow, grid, scanlines or ALL-CAPS — a calm, ordinary editor look.
+  minimal: { name: 'Minimal', desc: 'clean and light', style: 'minimal', light: true, bg: '#ffffff', bg1: '#f7f7f8', bg2: '#f0f0f2', bg3: '#e7e7ea', line: '#e4e4e7', line2: '#d4d4d8', line3: '#a1a1aa', fg: '#27272a', fgHi: '#09090b', dim: '#71717a', mute: '#a1a1aa', accent: '#2563eb', cyan: '#0e7490', amber: '#b45309', red: '#dc2626', violet: '#7c3aed' },
+  minimalDark: { name: 'Minimal Dark', desc: 'clean and dark', style: 'minimal', bg: '#18181b', bg1: '#1f1f23', bg2: '#27272a', bg3: '#303036', line: '#2e2e33', line2: '#3f3f46', line3: '#52525b', fg: '#e4e4e7', fgHi: '#fafafa', dim: '#a1a1aa', mute: '#71717a', accent: '#60a5fa', cyan: '#22d3ee', amber: '#fbbf24', red: '#f87171', violet: '#a78bfa' },
+  phantom: { name: 'ELYSIUS', desc: 'neon green on void', bg: '#050807', bg1: '#08100c', bg2: '#0b1510', bg3: '#102019', line: '#10261a', line2: '#1b4630', line3: '#2a6b49', fg: '#c5e8d2', fgHi: '#eafff2', dim: '#6b8f7a', mute: '#3f5a4b', accent: '#00ff66', cyan: '#00e5ff', amber: '#ffb000', red: '#ff3b5c', violet: '#b78cff' },
   fsociety: { name: 'FSOCIETY', desc: 'red alert, white noise', bg: '#070505', bg1: '#0e0808', bg2: '#140b0b', bg3: '#1e1010', line: '#2a1414', line2: '#4a1f22', line3: '#7a2b31', fg: '#e8d6d6', fgHi: '#ffffff', dim: '#957474', mute: '#5c4242', accent: '#ff2e4d', cyan: '#e6e6e6', amber: '#ffb000', red: '#ff5470', violet: '#ff8fb1' },
   ecorp: { name: 'E CORP', desc: 'corporate ice blue', bg: '#04070b', bg1: '#070c13', bg2: '#0a121c', bg3: '#0f1b29', line: '#122236', line2: '#1d3a5c', line3: '#2b5687', fg: '#cfdcec', fgHi: '#f0f6ff', dim: '#6e86a3', mute: '#3e5068', accent: '#4da3ff', cyan: '#5ff2ff', amber: '#ffc35a', red: '#ff4f6d', violet: '#a99bff' },
   amber: { name: 'AMBER CRT', desc: '1983 phosphor terminal', bg: '#080602', bg1: '#0e0b04', bg2: '#141006', bg3: '#1e1709', line: '#2a200b', line2: '#4a3812', line3: '#7a5c1a', fg: '#f0d9a8', fgHi: '#fff3d6', dim: '#a08650', mute: '#5f4f2e', accent: '#ffb000', cyan: '#ffd36b', amber: '#ff7a1a', red: '#ff4d3d', violet: '#e6a95c' },
@@ -13,8 +16,10 @@ export const THEMES = {
 
 export const DEFAULTS = {
   theme: 'phantom', accent: '', glow: 1, scanlines: false, grid: true, uiFontSize: 12,
+  themeChosen: false,
   editorFontSize: 13, terminalFontSize: 13, minimap: true, wordWrap: false, tabSize: 2, autosave: false,
-  reduceMotion: false, snap: true, magnet: 10, boot: true, shell: '', cursorBlink: true, fontLigatures: true
+  reduceMotion: false, snap: true, magnet: 10, ctrlArrowSnap: true, boot: true, shell: '', cursorBlink: true, fontLigatures: true,
+  canvas: true
 };
 
 export const settings = { ...DEFAULTS };
@@ -34,10 +39,13 @@ export function applyTheme() {
   for (const [k, v] of Object.entries(map)) r.setProperty(v, t[k]);
   r.setProperty('--accent-rgb', hexRgb(t.accent)); r.setProperty('--cyan-rgb', hexRgb(t.cyan));
   r.setProperty('--amber-rgb', hexRgb(t.amber)); r.setProperty('--red-rgb', hexRgb(t.red));
-  r.setProperty('--glow-k', String(settings.glow));
+  const minimal = t.style === 'minimal';
+  r.setProperty('--glow-k', String(minimal ? 0 : settings.glow));
+  document.body.classList.toggle('theme-minimal', minimal);
+  document.body.classList.toggle('theme-light', !!t.light);
   r.setProperty('--fs', settings.uiFontSize + 'px'); r.setProperty('--fs-s', (settings.uiFontSize - 1) + 'px'); r.setProperty('--fs-xs', (settings.uiFontSize - 2) + 'px');
-  document.body.classList.toggle('scanlines', !!settings.scanlines);
-  document.body.classList.toggle('grid-on', !!settings.grid);
+  document.body.classList.toggle('scanlines', !!settings.scanlines && !minimal);
+  document.body.classList.toggle('grid-on', !!settings.grid && !minimal);
   document.body.classList.toggle('reduce-motion', !!settings.reduceMotion);
   if (window.monaco) defineMonacoTheme(window.monaco);
   bus.emit('theme:changed', t);
@@ -47,7 +55,7 @@ export function defineMonacoTheme(monaco) {
   const t = theme();
   const s = (c) => c.replace('#', '');
   monaco.editor.defineTheme('phantom', {
-    base: 'vs-dark', inherit: true,
+    base: t.light ? 'vs' : 'vs-dark', inherit: true,
     rules: [
       { token: '', foreground: s(t.fg) },
       { token: 'comment', foreground: s(t.mute), fontStyle: 'italic' },
@@ -95,6 +103,14 @@ export function defineMonacoTheme(monaco) {
 
 export function xtermTheme() {
   const t = theme();
+  if (t.light) {
+    // Light background: the usual ANSI palette darkened so every colour stays readable.
+    return {
+      background: t.bg, foreground: t.fg, cursor: t.accent, cursorAccent: t.bg, selectionBackground: t.accent + '33',
+      black: '#27272a', red: '#b91c1c', green: '#15803d', yellow: '#a16207', blue: '#1d4ed8', magenta: '#7e22ce', cyan: '#0e7490', white: '#52525b',
+      brightBlack: '#71717a', brightRed: '#dc2626', brightGreen: '#16a34a', brightYellow: '#ca8a04', brightBlue: '#2563eb', brightMagenta: '#9333ea', brightCyan: '#0891b2', brightWhite: '#18181b'
+    };
+  }
   return {
     background: t.bg, foreground: t.fg, cursor: t.accent, cursorAccent: t.bg, selectionBackground: t.accent + '44',
     black: '#1a1f1c', red: t.red, green: t.accent, yellow: t.amber, blue: '#5aa8ff', magenta: t.violet, cyan: t.cyan, white: t.fg,

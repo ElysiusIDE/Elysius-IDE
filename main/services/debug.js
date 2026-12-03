@@ -1,10 +1,12 @@
 'use strict';
-// Node.js debugger: launches the program with --inspect-brk and drives it over the
-// Chrome DevTools Protocol (the same protocol VS Code / Chrome DevTools use).
+// Debugger. JavaScript: launches the program with --inspect-brk and drives it over the Chrome DevTools
+// Protocol. Python, C, C++, Rust, Go and C#: through their debug adapters (Debug Adapter Protocol,
+// main/debug/dap.js). Both present the same calls and events to the Debugger window.
 const { spawn } = require('child_process');
 const path = require('path');
 const { pathToFileURL, fileURLToPath } = require('url');
 const { abs, which } = require('../util');
+const DAP = require('../debug/dap');
 
 let WS = globalThis.WebSocket;
 if (!WS) { try { WS = require('ws'); } catch { /* resolved at start() */ } }
@@ -18,9 +20,10 @@ function urlToPath(u) {
 
 module.exports = (core) => {
   const sessions = new Map();
+  const dap = new Map(); // id -> DapSession
   const breakpoints = new Map(); // abs file -> Set(line 1-based)
   let next = 1;
-  core.onShutdown(() => { for (const s of sessions.values()) s.kill(); });
+  core.onShutdown(async () => { for (const s of sessions.values()) s.kill(); for (const d of dap.values()) await d.stop().catch(() => {}); });
 
   class Session {
     constructor(id, child) {
@@ -49,7 +52,7 @@ module.exports = (core) => {
       try {
         const r = await s.send('Debugger.setBreakpointByUrl', { lineNumber: line - 1, urlRegex });
         ids.push(r.breakpointId);
-      } catch (e) { core.emit('debug:output', { id: s.id, stream: 'err', data: `[phantom] breakpoint ${path.basename(file)}:${line} failed: ${e.message}\n` }); }
+      } catch (e) { core.emit('debug:output', { id: s.id, stream: 'err', data: `[elysius] breakpoint ${path.basename(file)}:${line} failed: ${e.message}\n` }); }
     }
     s.bpIds.set(file, ids);
   }
@@ -102,6 +105,22 @@ module.exports = (core) => {
   }
 
   const get = (id) => { const s = sessions.get(id); if (!s) throw new Error('No such debug session'); return s; };
+  const isJs = (file) => /\.(m?js|cjs)$/i.test(file);
+
+  async function startDap({ program, cwd, args = [], stopOnEntry = false }) {
+    const id = next++;
+    const say = (t) => core.emit('debug:output', { id, stream: 'console', data: t + '\n' });
+    core.emit('debug:starting', { id });
+    const p = await DAP.plan({ program, cwd: cwd ? abs(cwd) : path.dirname(program), args: args.map(String), stopOnEntry, emit: say });
+    const d = new DAP.DapSession(id, core);
+    dap.set(id, d);
+    const origEnd = d.end.bind(d);
+    d.end = (code) => { dap.delete(id); origEnd(code); };
+    try { await d.start(p, breakpoints); }
+    catch (e) { await d.stop().catch(() => {}); throw new Error(`Could not start the ${DAP.LANGS[p.lang].label} debugger: ${e.message}`); }
+    core.event('DEBUG', `session #${id} attached: ${path.basename(program)} (${DAP.LANGS[p.lang].label})`);
+    return { id, pid: d.proc && d.proc.pid, language: p.lang };
+  }
 
   return {
     'debug:setBreakpoints': async (file, lines) => {
@@ -109,11 +128,14 @@ module.exports = (core) => {
       const set = new Set((lines || []).map(Number).filter((n) => Number.isInteger(n) && n > 0));
       if (set.size) breakpoints.set(file, set); else breakpoints.delete(file);
       for (const s of sessions.values()) await applyBreakpoints(s, file);
+      for (const d of dap.values()) await d.setBreakpoints(file, set).catch(() => {});
       return [...set];
     },
+    'debug:languages': async () => Object.entries(DAP.LANGS).map(([id, l]) => ({ id, label: l.label })),
     'debug:start': async ({ program, cwd, args = [], runtime, stopOnEntry = false } = {}) => {
-      if (!WS) throw new Error('No WebSocket implementation available');
       program = abs(program);
+      if (!isJs(program)) return startDap({ program, cwd, args, stopOnEntry });
+      if (!WS) throw new Error('No WebSocket implementation available');
       const node = runtime || (core.hooks.window ? which('node') : process.execPath) || which('node');
       if (!node) throw new Error('Node.js not found on PATH — install Node to debug JavaScript');
       const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.NODE_OPTIONS;
@@ -173,14 +195,19 @@ module.exports = (core) => {
       core.event('DEBUG', `session #${id} attached: ${path.basename(program)} (pid ${child.pid})`);
       return { id, pid: child.pid };
     },
-    'debug:resume': async (id) => { await get(id).send('Debugger.resume'); return true; },
-    'debug:pause': async (id) => { await get(id).send('Debugger.pause'); return true; },
-    'debug:stepOver': async (id) => { await get(id).send('Debugger.stepOver'); return true; },
-    'debug:stepInto': async (id) => { await get(id).send('Debugger.stepInto'); return true; },
-    'debug:stepOut': async (id) => { await get(id).send('Debugger.stepOut'); return true; },
-    'debug:pauseOnExceptions': async (id, state) => { await get(id).send('Debugger.setPauseOnExceptions', { state: ['none', 'uncaught', 'all'].includes(state) ? state : 'uncaught' }); return true; },
-    'debug:stop': async (id) => { const s = sessions.get(id); if (s) s.kill(); return true; },
+    'debug:resume': async (id) => { if (dap.has(id)) await dap.get(id).resume(); else await get(id).send('Debugger.resume'); return true; },
+    'debug:pause': async (id) => { if (dap.has(id)) await dap.get(id).pause(); else await get(id).send('Debugger.pause'); return true; },
+    'debug:stepOver': async (id) => { if (dap.has(id)) await dap.get(id).step('over'); else await get(id).send('Debugger.stepOver'); return true; },
+    'debug:stepInto': async (id) => { if (dap.has(id)) await dap.get(id).step('into'); else await get(id).send('Debugger.stepInto'); return true; },
+    'debug:stepOut': async (id) => { if (dap.has(id)) await dap.get(id).step('out'); else await get(id).send('Debugger.stepOut'); return true; },
+    'debug:pauseOnExceptions': async (id, state) => {
+      const st = ['none', 'uncaught', 'all'].includes(state) ? state : 'uncaught';
+      if (dap.has(id)) await dap.get(id).setExceptions(st); else await get(id).send('Debugger.setPauseOnExceptions', { state: st });
+      return true;
+    },
+    'debug:stop': async (id) => { if (dap.has(id)) { await dap.get(id).stop(); return true; } const s = sessions.get(id); if (s) s.kill(); return true; },
     'debug:properties': async (id, objectId) => {
+      if (dap.has(id)) return dap.get(id).properties(objectId);
       const r = await get(id).send('Runtime.getProperties', { objectId, ownProperties: true, generatePreview: true });
       return (r.result || []).filter((p) => p.value || p.get).slice(0, 500).map((p) => ({
         name: p.name, type: p.value ? (p.value.subtype || p.value.type) : 'accessor',
@@ -188,6 +215,7 @@ module.exports = (core) => {
       }));
     },
     'debug:evaluate': async (id, callFrameId, expression) => {
+      if (dap.has(id)) return dap.get(id).evaluate(callFrameId, expression);
       const s = get(id);
       const r = callFrameId && s.paused
         ? await s.send('Debugger.evaluateOnCallFrame', { callFrameId, expression: String(expression), generatePreview: true })
@@ -195,6 +223,6 @@ module.exports = (core) => {
       if (r.exceptionDetails) return { error: (r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text };
       return { value: preview(r.result), type: r.result.subtype || r.result.type, objectId: r.result.type === 'object' ? r.result.objectId : null };
     },
-    'debug:sessions': async () => [...sessions.keys()]
+    'debug:sessions': async () => [...sessions.keys(), ...dap.keys()]
   };
 };
