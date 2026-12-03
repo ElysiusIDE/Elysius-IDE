@@ -129,7 +129,7 @@ bus.on('editor:cursor', ({ model, anchor, head }) => {
 registerScheme('collab', {
   async open(path) {
     const id = path.slice(COLLAB_SCHEME.length).split('/')[0];
-    if (!session.role) throw new Error('Not in a live session — this shared file is no longer available');
+    if (!session.role) throw new Error('This shared file is no longer available');
     const msg = await new Promise((resolve, reject) => {
       pending.set(id, resolve);
       send({ type: 'open', id });
@@ -147,9 +147,9 @@ registerScheme('collab', {
   },
   async save(doc) {
     const b = liveDocFor(doc.path);
-    if (!b) { toast('this file is no longer shared — save a copy with Save As', 'warn'); return; }
+    if (!b) { toast('This file is no longer shared. Use Save As to keep a copy.', 'warn'); return; }
     send({ type: 'save', id: b.id });
-    toast(`asked the owner to save ${doc.name}`, 'info', 'LIVE', 1800);
+    toast(`asked the owner to save ${doc.name}`, 'info', 'Live', 1800);
   },
   release(doc) { const b = liveDocFor(doc.path); if (b) unbind(b, { release: false }); }
 });
@@ -157,17 +157,17 @@ registerScheme('collab', {
 // ───────── public API ─────────
 export async function host({ name, port }) {
   const r = await call('collab:host', { name, port });
-  Object.assign(session, { role: 'host', me: r.me, peers: r.peers, docs: r.docs, code: r.code, port: r.port, addresses: r.addresses, firewall: r.firewall || null, p2p: r.p2p || 'off', p2pError: null, tailscale: r.tailscale || null, chat: [] });
+  Object.assign(session, { role: 'host', me: r.me, peers: r.peers, docs: r.docs, code: r.code, port: r.port, addresses: r.addresses, firewall: r.firewall || null, p2p: r.p2p || 'off', p2pError: null, tailscale: r.tailscale || null, funnel: r.funnel || null, chat: [] });
   refreshPeerStyles(); changed();
   // Status updates can arrive before this call returns: re-read so none is lost.
-  call('collab:status').then((st) => { if (session.role === 'host' && st.role === 'host') { session.p2p = st.p2p || session.p2p; session.tailscale = st.tailscale || session.tailscale; changed(); } }).catch(() => {});
+  call('collab:status').then((st) => { if (session.role === 'host' && st.role === 'host') { session.p2p = st.p2p || session.p2p; session.tailscale = st.tailscale || session.tailscale; session.funnel = st.funnel || session.funnel; changed(); } }).catch(() => {});
   return r;
 }
 export async function join({ address, code, name }) {
   const r = await call('collab:join', { address, code, name });
   Object.assign(session, { role: 'guest', me: r.me, peers: r.peers, docs: r.docs, host: r.host, hostName: r.hostName, code: null, chat: [] });
   refreshPeerStyles(); changed();
-  toast(`connected to ${r.hostName}'s session`, 'info', 'LIVE');
+  toast(`connected to ${r.hostName}'s session`, 'info', 'Live');
   return r;
 }
 export async function leave() { await call('collab:leave').catch(() => {}); }
@@ -180,7 +180,7 @@ export async function share(path) {
   const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   await send({ type: 'share', id, name: doc.name, text: doc.getValue(), eol: doc.eol || 'LF' });
   bind(id, doc, 0, { owner: true });
-  toast(`${doc.name} is live — collaborators can open it now`, 'info', 'SHARED');
+  toast(`${doc.name} is shared`, 'info', 'SHARED');
 }
 export function unshare(id) {
   const b = bindings.get(id);
@@ -207,7 +207,7 @@ on('collab:msg', async (m) => {
           else { b.model.setValue(m.text); b.last = m.text; }
         } finally { b.applying = false; }
         b.ot = new OTClient(m.rev, b.ot.send, b.ot.apply);
-        toast(`${b.doc.name} was re-synchronised with the host`, 'warn', 'LIVE');
+        toast(`${b.doc.name} was re-synchronised with the host`, 'warn', 'Live');
       }
       break;
     case 'cursor':
@@ -217,14 +217,15 @@ on('collab:msg', async (m) => {
       session.peers = m.peers; refreshPeerStyles();
       for (const x of bindings.values()) { for (const id of [...x.cursors.keys()]) if (!peerById(id)) x.cursors.delete(id); renderCursors(x); }
       changed(); break;
-    case 'joined': toast(`${m.peer.name} joined the session`, 'info', 'LIVE', 2500); break;
-    case 'left': toast(`${m.peer.name} left the session`, 'info', 'LIVE', 2500); break;
+    case 'joined': toast(`${m.peer.name} joined the session`, 'info', 'Live', 2500); break;
+    case 'left': toast(`${m.peer.name} left the session`, 'info', 'Live', 2500); break;
     case 'docs': session.docs = m.docs; changed(); break;
     case 'p2p': session.p2p = m.state; session.p2pError = m.error || null; changed(); break;
     case 'tailscale': session.tailscale = m.ts; changed(); break;
+    case 'funnel': session.funnel = m.funnel; changed(); break;
     case 'shared': break;
     case 'unshared':
-      if (b && !b.owner) { unbind(b); toast(`${b.doc.name} is no longer shared — your copy is now local`, 'warn', 'LIVE'); }
+      if (b && !b.owner) { unbind(b); toast(`${b.doc.name} is no longer shared`, 'warn', 'Live'); }
       break;
     case 'chat':
       session.chat.push(m); if (session.chat.length > 500) session.chat.shift();
@@ -232,15 +233,15 @@ on('collab:msg', async (m) => {
       bus.emit('collab:chat', m);
       changed(); break;
     case 'save':
-      if (b && b.owner) { try { await saveDoc(b.doc); toast(`${m.byName} saved ${b.doc.name}`, 'info', 'LIVE', 2000); } catch (e) { fail(e, 'SAVE'); } }
+      if (b && b.owner) { try { await saveDoc(b.doc); toast(`${m.byName} saved ${b.doc.name}`, 'info', 'Live', 2000); } catch (e) { fail(e, 'SAVE'); } }
       break;
-    case 'error': toast(m.message, 'warn', 'LIVE'); break;
+    case 'error': toast(m.message, 'warn', 'Live'); break;
     case 'ended': {
       const wasGuest = session.role === 'guest';
       for (const x of [...bindings.values()]) unbind(x);
       Object.assign(session, { role: null, me: null, peers: [], docs: [], code: null, addresses: [], host: null, hostName: null });
       changed();
-      if (!m.local) toast(`Live session ended: ${m.reason}.${wasGuest ? ' Open shared files stay as local copies.' : ''}`, 'warn', 'LIVE', 6000);
+      if (!m.local) toast(`Live session ended: ${m.reason}.${wasGuest ? ' Open shared files stay as local copies.' : ''}`, 'warn', 'Live', 6000);
       break;
     }
     default:

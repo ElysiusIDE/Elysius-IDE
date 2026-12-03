@@ -1,8 +1,8 @@
 'use strict';
 // Agent providers behind one interface:
-//   CLI  — the vendors' own command-line agents, signed in with the user's subscription:
+//   CLI , the vendors' own command-line agents, signed in with the user's subscription:
 //          Claude Code (`claude`), OpenAI Codex (`codex`, ChatGPT account), GitHub Copilot (`copilot`).
-//   API  — Elysius IDE's own tool loop over an API key: Anthropic (Claude API), OpenAI (or any
+//   API , Elysius IDE's own tool loop over an API key: Anthropic (Claude API), OpenAI (or any
 //          OpenAI-compatible endpoint).
 // runAgent() streams normalized events: {kind:'text'|'text_delta'|'tool'|'tool_result'|'status'|'error', ...}
 // and resolves { ok, text, resume, error } where `resume` continues the conversation next turn
@@ -22,12 +22,12 @@ const CLI = {
   },
   codex: {
     label: 'OpenAI Codex', account: 'ChatGPT account (Plus / Pro / Team)', bin: 'codex',
-    login: ['login'], loginHint: 'Runs `codex login` — sign in with your ChatGPT account in the browser.',
+    login: ['login'], loginHint: 'Runs `codex login` and sign in with your ChatGPT account in the browser.',
     install: 'npm install -g @openai/codex', commandsAsk: false
   },
   copilot: {
     label: 'GitHub Copilot', account: 'GitHub Copilot subscription', bin: 'copilot',
-    login: ['login'], loginHint: 'Runs `copilot login` — authorize with your GitHub account.',
+    login: ['login'], loginHint: 'Runs `copilot login` and authorize with your GitHub account.',
     install: 'npm install -g @github/copilot', commandsAsk: false
   }
 };
@@ -306,7 +306,7 @@ async function runOpenAI(opts) {
         let input = null;
         try { input = JSON.parse(c.function.arguments || '{}'); } catch { /* invalid */ }
         onEvent({ kind: 'tool', name: c.function.name, detail: describeInput(input) });
-        const r = input ? await tools.execute(c.function.name, input, { root: cwd, commands, approve, signal, readOnly }) : { ok: false, content: 'arguments were not valid JSON — re-issue the call' };
+        const r = input ? await tools.execute(c.function.name, input, { root: cwd, commands, approve, signal, readOnly }) : { ok: false, content: 'arguments were not valid JSON. Re-issue the call' };
         onEvent({ kind: 'tool_result', ok: r.ok, text: short(r.content, 300) });
         history.push({ role: 'tool', tool_call_id: c.id, content: r.content });
       }

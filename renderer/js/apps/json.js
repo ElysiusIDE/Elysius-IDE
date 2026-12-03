@@ -12,8 +12,8 @@ export default {
   async create(win, state) {
     let path = state.path || null; let text = state.text || ''; let data; let err = null; let filter = '';
     const openNodes = new Set(['$']);
-    const pathBtn = h('button.btn', { on: { click: pick } }, 'OPEN…');
-    const pasteBtn = h('button.btn', { on: { click: paste } }, 'PASTE');
+    const pathBtn = h('button.btn', { on: { click: pick } }, 'Open…');
+    const pasteBtn = h('button.btn', { on: { click: paste } }, 'Paste');
     const filterInp = h('input.inp', { placeholder: 'filter keys/values…', style: { flex: 1 } });
     const crumbs = h('div.json-crumb.c-dim');
     const tree = h('div.json-tree.fill.scroll.sel-text');
@@ -61,8 +61,8 @@ export default {
     }
 
     function render() {
-      if (err) { tree.innerHTML = `<div class="empty"><div><b class="c-red">INVALID JSON</b>${esc(err)}</div></div>`; info.textContent = ''; return; }
-      if (data === undefined) { tree.innerHTML = '<div class="empty"><div><b>NO DATA</b>open a .json file or paste JSON</div></div>'; return; }
+      if (err) { tree.innerHTML = `<div class="empty"><div><b class="c-red">Invalid JSON</b>${esc(err)}</div></div>`; info.textContent = ''; return; }
+      if (data === undefined) { tree.innerHTML = '<div class="empty"><div><b>Nothing to show</b>open a .json file or paste JSON</div></div>'; return; }
       tree.innerHTML = node(null, data, '$', false);
       const s = stats(data);
       info.textContent = `${bytes(text.length)} · ${s.n} nodes · depth ${s.depth}${path ? ' · ' + path : ''}`;
@@ -94,7 +94,7 @@ export default {
       if (f) { path = f; openNodes.clear(); openNodes.add('$'); load(); win.save(); }
     }
     async function paste() {
-      try { text = await navigator.clipboard.readText(); path = null; pathBtn.textContent = 'OPEN…'; win.setSub('clipboard'); parse(); render(); win.save(); } catch (e) { fail(e); }
+      try { text = await navigator.clipboard.readText(); path = null; pathBtn.textContent = 'Open…'; win.setSub('clipboard'); parse(); render(); win.save(); } catch (e) { fail(e); }
     }
     let t = 0;
     const offs = [bus.on('doc:changed', (d) => { if (d.path === path) { clearTimeout(t); t = setTimeout(load, 250); } })];

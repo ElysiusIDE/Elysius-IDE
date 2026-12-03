@@ -75,7 +75,7 @@ module.exports = (core) => {
       const runId = next++;
       const e = { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1', ...(env || {}) };
       delete e.ELECTRON_RUN_AS_NODE;
-      // shell:true is deliberate — this is a user-authored command from their own project, like a terminal.
+      // shell:true is deliberate, this is a user-authored command from their own project, like a terminal.
       const child = spawn(command, { cwd, env: e, shell: true, detached: process.platform !== 'win32', windowsHide: true });
       const r = { runId, child, command, label: label || command, started: Date.now() };
       runs.set(runId, r);

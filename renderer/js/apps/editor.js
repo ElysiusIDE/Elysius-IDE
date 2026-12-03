@@ -74,7 +74,7 @@ export default {
         });
         g.ta.addEventListener('keyup', () => renderStatus(g)); g.ta.addEventListener('click', () => renderStatus(g));
       }
-      g.empty = h('div.empty.ed-empty', { html: `<div><b>NO FILE</b>Ctrl+P go to file · double-click in explorer<br>F9 breakpoint · Ctrl+\\ split · Ctrl+S save</div>` });
+      g.empty = h('div.empty.ed-empty', { html: `<div><b>No file</b>Ctrl+P go to file · double-click in explorer<br>F9 breakpoint · Ctrl+\\ split · Ctrl+S save</div>` });
       g.host.appendChild(g.empty);
       g.actions.append(
         h('button.btn.ghost.icon.ed-run', { title: 'Run (F5) · right-click for more', html: icon('play'), on: {
@@ -186,9 +186,9 @@ export default {
       const count = new Map(); for (const p of paths) count.set(p, (count.get(p) || 0) + 1);
       const dirty = [...count].map(([p, n]) => docs.get(p)).filter((d) => d && d.dirty && d.refs <= count.get(d.path));
       if (!dirty.length) return true;
-      const r = await choice('Unsaved changes', `${dirty.map((d) => '  ' + d.name).join('\n')}\n\nSave before closing?`, [{ label: 'CANCEL', value: null }, { label: "DON'T SAVE", value: 'discard', cls: 'danger' }, { label: 'SAVE', value: 'save', cls: 'primary' }]);
+      const r = await choice('Unsaved changes', `${dirty.map((d) => '  ' + d.name).join('\n')}\n\nSave before closing?`, [{ label: 'Cancel', value: null }, { label: "Don't save", value: 'discard', cls: 'danger' }, { label: 'Save', value: 'save', cls: 'primary' }]);
       if (!r) return false;
-      if (r === 'save') { try { for (const d of dirty) await saveDoc(d); } catch (e) { fail(e, 'SAVE'); return false; } }
+      if (r === 'save') { try { for (const d of dirty) await saveDoc(d); } catch (e) { fail(e, 'Save'); return false; } }
       return true;
     }
 
@@ -217,7 +217,7 @@ export default {
       try {
         if (d && d.dirty) await saveDoc(d);
         await call('fs:rename', p, target);
-      } catch (e) { fail(e, 'RENAME'); return; }
+      } catch (e) { fail(e, 'Rename'); return; }
       const nt = normPath(target);
       const slot = g.files.indexOf(p);
       for (const gg of [...groups]) if (gg.files.includes(p)) await closeTab(gg, p, true);
@@ -227,7 +227,7 @@ export default {
         g.files.splice(Math.max(0, Math.min(slot, g.files.length)), 0, nt);
       }
       await activate(g, nt);
-      toast(`renamed to ${basename(nt)}`, 'info', 'RENAME', 1600);
+      toast(`renamed to ${basename(nt)}`, 'info', 'Rename', 1600);
     }
 
     function cycleTab(g, dir) { if (g.files.length < 2) return; const i = g.files.indexOf(g.active); activate(g, g.files[(i + dir + g.files.length) % g.files.length]); }
@@ -235,10 +235,10 @@ export default {
     async function save(g) {
       const d = g.active && docs.get(g.active); if (!d) return;
       if (d.conflict) {
-        const r = await choice('File changed on disk', `${d.name} was modified outside Elysius IDE.\nOverwrite the version on disk with your edits?`, [{ label: 'CANCEL', value: null }, { label: 'OVERWRITE', value: true, cls: 'danger' }]);
+        const r = await choice('File changed on disk', `${d.name} was modified outside Elysius IDE.\nOverwrite the version on disk with your edits?`, [{ label: 'Cancel', value: null }, { label: 'Overwrite', value: true, cls: 'danger' }]);
         if (!r) return;
       }
-      try { await saveDoc(d); } catch (e) { fail(e, 'SAVE FAILED'); }
+      try { await saveDoc(d); } catch (e) { fail(e, 'Save failed'); }
     }
     async function saveAs(g) {
       const d = g.active && docs.get(g.active); if (!d) return;

@@ -48,7 +48,7 @@ export default {
         view.addEventListener('did-navigate', (e) => { url = e.url; addr.value = url; win.save(); });
         view.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame) { url = e.url; addr.value = url; } });
         view.addEventListener('page-title-updated', (e) => win.setSub(e.title));
-        view.addEventListener('did-fail-load', (e) => { if (e.isMainFrame && e.errorCode !== -3) setStatus(`could not load ${e.validatedURL}: ${e.errorDescription} — is the server running?`); });
+        view.addEventListener('did-fail-load', (e) => { if (e.isMainFrame && e.errorCode !== -3) setStatus(`could not load ${e.validatedURL}: ${e.errorDescription}. Is the server running?`); });
         view.addEventListener('focus', () => wm.focus(win));
         view.addEventListener('console-message', (e) => { if (e.level >= 2 && !/Electron Security Warning/.test(e.message)) setStatus(`console ${e.level === 3 ? 'error' : 'warning'}: ${e.message}`.slice(0, 300)); });
       } else {
@@ -79,13 +79,13 @@ export default {
     }
     async function start() {
       try {
-        if (source === 'files') { srcBtn.textContent = 'PROJECT FILES'; return load(await filesUrl()); }
+        if (source === 'files') { srcBtn.textContent = 'Project files'; return load(await filesUrl()); }
         if (source !== 'auto') { srcBtn.textContent = 'URL'; return load(source); }
         setStatus('looking for a running dev server…');
         const found = await call('preview:detect').catch(() => []);
-        if (found.length) { srcBtn.textContent = `DEV :${found[0].port}`; setStatus(`dev server on port ${found[0].port}${found[0].title ? ' — ' + found[0].title : ''} · other sources in the first button`); return load(found[0].url); }
-        srcBtn.textContent = 'PROJECT FILES';
-        setStatus('no dev server running — serving the project folder (start one, then pick it from the first button)');
+        if (found.length) { srcBtn.textContent = `DEV :${found[0].port}`; setStatus(`dev server on port ${found[0].port}${found[0].title ? ', ' + found[0].title : ''} · other sources in the first button`); return load(found[0].url); }
+        srcBtn.textContent = 'Project files';
+        setStatus('Showing project files');
         load(await filesUrl());
       } catch (e) { setStatus(e.message); }
     }
@@ -93,10 +93,10 @@ export default {
       const b = e.currentTarget.getBoundingClientRect();
       const found = await call('preview:detect').catch(() => []);
       const ed = wm.recent('editor'); const cur = ed && ed.instance && ed.instance.activeFile ? ed.instance.activeFile() : null;
-      const items = [{ header: 'PREVIEW' }];
+      const items = [{ header: 'Preview' }];
       for (const f of found) items.push({ label: `Dev server :${f.port}`, key: f.title || '', action: () => { source = f.url; srcBtn.textContent = `DEV :${f.port}`; load(f.url); } });
       if (!found.length) items.push({ label: 'No dev server running', disabled: true });
-      items.push('-', { label: 'Project files', key: project.name || '', action: async () => { source = 'files'; srcBtn.textContent = 'PROJECT FILES'; try { load(await filesUrl()); } catch (err) { fail(err); } } });
+      items.push('-', { label: 'Project files', key: project.name || '', action: async () => { source = 'files'; srcBtn.textContent = 'Project files'; try { load(await filesUrl()); } catch (err) { fail(err); } } });
       if (cur && /\.(html?|svg)$/i.test(cur) && project.root && cur.startsWith(project.root)) items.push({ label: 'The file open in the editor', key: cur.slice(project.root.length + 1), action: () => go(cur.slice(project.root.length + 1)) });
       menu(b.left, b.bottom + 2, items);
     }

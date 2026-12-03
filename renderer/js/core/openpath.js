@@ -13,10 +13,10 @@ const PROGRAM = /\.(exe|lnk|appref-ms|msc|com|url)$/i;
 
 export async function openPath(p) {
   let st;
-  try { st = await call('fs:stat', p); } catch (e) { fail(e, 'OPEN'); return; }
+  try { st = await call('fs:stat', p); } catch (e) { fail(e, 'Open'); return; }
   if (st.dir) {
     if (project.root !== st.path) await openProject(st.path);
-    toast(st.path, 'info', 'FOLDER OPENED', 2500);
+    toast(st.path, 'info', 'Folder opened', 2500);
     return;
   }
   const name = basename(p);

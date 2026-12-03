@@ -109,7 +109,7 @@ export async function configure() {
   if (v === null) return;
   if (v.trim()) all[project.root] = v.trim(); else delete all[project.root];
   await call('store:set', 'run-configs', all);
-  toast(v.trim() ? `F5 now runs: ${v.trim()}` : 'F5 runs the current file again', 'info', 'RUN');
+  toast(v.trim() ? `F5 now runs: ${v.trim()}` : 'F5 runs the current file again', 'info', 'Run');
   bus.emit('run:config');
 }
 
@@ -125,7 +125,7 @@ async function runTerminal() {
 }
 
 async function saveAll() {
-  for (const d of dirtyDocs()) { try { await saveDoc(d); } catch (e) { fail(e, 'SAVE BEFORE RUN'); throw e; } }
+  for (const d of dirtyDocs()) { try { await saveDoc(d); } catch (e) { fail(e, 'Save before running'); throw e; } }
 }
 
 async function debugFile(file) {
@@ -149,15 +149,15 @@ export async function start({ debug = true } = {}) {
     return;
   }
   if (!file) {
-    toast('Open a file in the editor, or set a run command for this project (RUN menu).', 'warn', 'NOTHING TO RUN');
+    toast('Open a file in the editor, or set a run command for this project (RUN menu).', 'warn', 'Nothing to run');
     return;
   }
-  if (file.startsWith('collab://')) { toast('This is a live-shared file that lives on the owner\'s computer. Ask them to run it, or Save As to get a local copy you can run.', 'warn', 'RUN'); return; }
+  if (file.startsWith('collab://')) { toast('This is a live-shared file that lives on the owner\'s computer. Ask them to run it, or Save As to get a local copy you can run.', 'warn', 'Run'); return; }
   if (debug && /\.(m?js|cjs|pyw?|c|cc|cpp|cxx|rs|go|cs)$/i.test(file)) { await debugFile(file); return; }
   const p = await planFor(file);
-  if (p.error) { toast(p.error, 'warn', 'RUN'); return; }
+  if (p.error) { toast(p.error, 'warn', 'Run'); return; }
   if (p.native) { call('fs:openNative', p.native).catch(fail); return; }
-  if (debug && !start.warned) { start.warned = true; toast(`There is no debugger for ${basename(file)} (JavaScript, Python, C, C++, Rust, Go and C# are supported), so it runs without debugging.`, 'info', 'RUN', 4500); }
+  if (debug && !start.warned) { start.warned = true; toast(`There is no debugger for ${basename(file)} (JavaScript, Python, C, C++, Rust, Go and C# are supported), so it runs without debugging.`, 'info', 'Run', 4500); }
   const w = await runTerminal();
   w.instance.exec((kind) => commandLine(p, kind));
 }

@@ -43,8 +43,8 @@ module.exports = (core) => {
       } catch { return { tool: 'pnpm audit', error: (r.stderr || r.stdout).slice(0, 400), findings: [] }; }
       return { tool: 'pnpm audit', findings };
     }
-    if (!lock && isYarn) return { tool: 'npm audit', error: 'yarn.lock found — run `yarn npm audit` (yarn berry) in a terminal; npm audit needs package-lock.json', findings: [] };
-    if (!lock) return { tool: 'npm audit', error: 'No package-lock.json — run `npm install` to generate one', findings: [] };
+    if (!lock && isYarn) return { tool: 'npm audit', error: 'yarn.lock found. Run `yarn npm audit` (yarn berry) in a terminal; npm audit needs package-lock.json', findings: [] };
+    if (!lock) return { tool: 'npm audit', error: 'No package-lock.json. Run `npm install` to generate one', findings: [] };
     if (!which('npm')) return { tool: 'npm audit', error: 'npm not found on PATH', findings: [] };
     const r = await run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['audit', '--json'], { cwd: root, timeout: 120000, shell: process.platform === 'win32' });
     let j; try { j = JSON.parse(r.stdout); } catch { return { tool: 'npm audit', error: (r.stderr || r.stdout).slice(0, 400) || 'npm audit failed', findings: [] }; }
@@ -60,7 +60,7 @@ module.exports = (core) => {
   async function pipAudit(root) {
     const req = ['requirements.txt', 'pyproject.toml', 'Pipfile.lock', 'poetry.lock'].find((f) => fs.existsSync(path.join(root, f)));
     if (!req) return null;
-    if (!which('pip-audit')) return { tool: 'pip-audit', error: 'Python project detected — install pip-audit (`pipx install pip-audit`) to scan it', findings: [] };
+    if (!which('pip-audit')) return { tool: 'pip-audit', error: 'Python project detected. Install pip-audit (`pipx install pip-audit`) to scan it', findings: [] };
     const args = ['-f', 'json', '--progress-spinner', 'off'];
     if (req === 'requirements.txt') args.push('-r', 'requirements.txt');
     const r = await run('pip-audit', args, { cwd: root, timeout: 180000 });
@@ -82,7 +82,7 @@ module.exports = (core) => {
 
   async function goAudit(root) {
     if (!fs.existsSync(path.join(root, 'go.mod'))) return null;
-    if (!which('govulncheck')) return { tool: 'govulncheck', error: 'Go module detected — install govulncheck (`go install golang.org/x/vuln/cmd/govulncheck@latest`)', findings: [] };
+    if (!which('govulncheck')) return { tool: 'govulncheck', error: 'Go module detected. Install govulncheck (`go install golang.org/x/vuln/cmd/govulncheck@latest`)', findings: [] };
     const r = await run('govulncheck', ['-format', 'json', './...'], { cwd: root, timeout: 300000 });
     const findings = []; const osv = new Map();
     for (const chunk of r.stdout.split(/\n(?=\{)/)) {
@@ -135,9 +135,9 @@ module.exports = (core) => {
     for (const e of envs) {
       if (isRepo) {
         const tracked = await run('git', ['ls-files', '--error-unmatch', e], { cwd: root });
-        if (tracked.code === 0) { add('critical', 'Environment file is committed to git', path.relative(root, e) + ' is tracked — rotate any secrets inside and remove it from history', e); continue; }
+        if (tracked.code === 0) { add('critical', 'Environment file is committed to git', path.relative(root, e) + ' is tracked. Rotate any secrets inside and remove it from history', e); continue; }
         const ign = await run('git', ['check-ignore', '-q', e], { cwd: root });
-        if (ign.code !== 0) add('high', 'Environment file is not git-ignored', path.relative(root, e) + ' could be committed by accident — add it to .gitignore', e);
+        if (ign.code !== 0) add('high', 'Environment file is not git-ignored', path.relative(root, e) + ' could be committed by accident. Add it to .gitignore', e);
       }
     }
     // package.json risks

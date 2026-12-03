@@ -20,6 +20,7 @@ const byId = new Map(); // embed id -> window instance hooks
 on('native:focus', ({ id }) => { const x = byId.get(id); if (x) x.focused(); });
 on('native:title', ({ id, title }) => { const x = byId.get(id); if (x) x.title(title); });
 on('native:closed', ({ id }) => { const x = byId.get(id); if (x) x.closed(); });
+on('native:resized', (d) => { const x = byId.get(d.id); if (x) x.resized(d); });
 // Focusing any other Elysius IDE window must also move the keyboard back from an embedded program.
 bus.on('wm:focus', (w) => { if (w && w.app.id !== 'native' && byId.size) call('native:takeBack').catch(() => {}); });
 
@@ -35,7 +36,7 @@ export default {
     const sup = await supported();
     let embed = null; // { id, title, exe }
     let launching = false;
-    let raf = 0; let lastKey = '';
+    let raf = 0; let lastKey = ''; let lastChange = 0;
     const head = h('div.toolbar.na-bar');
     const host = h('div.na-host');
     const panel = h('div.na-panel.scroll');
@@ -51,11 +52,11 @@ export default {
       win.setTitle('Desktop App'); win.setSub(''); win.setBadge('');
       const search = h('input.inp.na-search', { placeholder: tab === 'apps' ? 'Search installed apps…' : 'Filter windows…', value: query, spellcheck: false });
       const tabBtn = (id, label) => h('button.btn' + (tab === id ? '.on' : ''), { on: { click: () => { tab = id; win.save(); renderLauncher(); } } }, label);
-      head.append(tabBtn('apps', 'INSTALLED APPS'), tabBtn('windows', 'OPEN WINDOWS'), h('button.btn', { title: 'Run a program or open any file with its program', on: { click: browse } }, 'BROWSE…'), search,
+      head.append(tabBtn('apps', 'Installed apps'), tabBtn('windows', 'Open windows'), h('button.btn', { title: 'Run a program or open any file with its program', on: { click: browse } }, 'Browse…'), search,
         h('button.btn.ghost', { title: 'Rescan', on: { click: () => { icons.clear(); renderLauncher(); } } }, '↻'));
       panel.innerHTML = '';
       if (msg) panel.append(h('div.na-msg', msg));
-      if (!sup.supported) { panel.append(h('div.empty', h('div', h('b', 'DESKTOP APPS'), sup.reason, h('br'), 'BROWSE… still opens files and programs in their own windows.'))); return; }
+      if (!sup.supported) { panel.append(h('div.empty', h('div', h('b', 'Desktop apps'), sup.reason, h('br'), 'Browse… still opens files and programs in their own windows.'))); return; }
       const list = h('div.na-grid');
       panel.append(list);
       const filter = () => {
@@ -73,7 +74,7 @@ export default {
       if (tab === 'apps') {
         let apps = [];
         try { apps = await call('native:apps', false); } catch (e) { panel.append(h('div.na-msg.c-red', e.message)); return; }
-        if (!apps.length) panel.append(h('div.empty', 'no Start Menu apps found — use BROWSE…'));
+        if (!apps.length) panel.append(h('div.empty', 'No apps found. Use Browse.'));
         for (const a of apps) {
           const img = h('img.na-ic', { alt: '' });
           const el = h('button.na-tile', { title: a.target || a.path, 'data-k': (a.name + ' ' + a.folder).toLowerCase(), on: { click: () => launch(a.path, a.name) } }, img, h('span', a.name));
@@ -87,7 +88,7 @@ export default {
         if (!wins.length) panel.append(h('div.empty', 'no other program windows are open'));
         for (const w of wins) {
           const img = h('img.na-ic', { alt: '' });
-          const el = h('button.na-row', { 'data-k': (w.title + ' ' + basename(w.exe)).toLowerCase(), on: { click: () => adopt(w) } }, img, h('span.na-t', w.title), h('span.c-dim', basename(w.exe)), h('span.na-go', 'BRING IN →'));
+          const el = h('button.na-row', { 'data-k': (w.title + ' ' + basename(w.exe)).toLowerCase(), on: { click: () => adopt(w) } }, img, h('span.na-t', w.title), h('span.c-dim', basename(w.exe)), h('span.na-go', 'Add'));
           if (w.exe) iconOf(w.exe).then((u) => { if (u) img.src = u; else img.remove(); });
           list.append(el);
         }
@@ -141,6 +142,15 @@ export default {
       byId.set(embed.id, {
         focused: () => { if (wm.focused !== win) wm.focus(win); },
         title: (t) => { embed.title = t; win.setTitle(t); },
+        resized: ({ dx, dy, dw, dh }) => {
+          // The program changed its own size or position: move and size this window by the same amount.
+          if (wm.fsWin === win || !win.visible) { lastKey = ''; return; }
+          const r = wm.worldRect(win);
+          if (win.max || win.snapZone) { win.max = false; win.snapZone = null; win.restoreRect = null; }
+          const [minW, minH] = win.app.min;
+          win.rect = { x: Math.round(r.x + dx), y: Math.round(r.y + dy), w: Math.max(minW, Math.round(r.w + dw)), h: Math.max(minH, Math.round(r.h + dh)) };
+          wm.render(win); wm.sync(win); wm.changed('resize'); lastKey = ''; lastChange = Date.now();
+        },
         closed: () => { byId.delete(embed.id); embed = null; stopSync(); showClosed(); }
       });
       lastKey = '';
@@ -149,9 +159,9 @@ export default {
     function showClosed() {
       host.hidden = true; panel.hidden = false; head.innerHTML = '';
       panel.innerHTML = '';
-      panel.append(h('div.empty', h('div', h('b', 'THE PROGRAM CLOSED'),
+      panel.append(h('div.empty', h('div', h('b', 'The program closed'),
         h('div.na-actions', state.target ? h('button.btn.primary', { on: { click: () => launch(state.target, state.name) } }, `RELAUNCH ${esc(state.name || '')}`) : null,
-          h('button.btn', { on: { click: () => renderLauncher() } }, 'LAUNCHER'), h('button.btn.ghost', { on: { click: () => win.close() } }, 'close window')))));
+          h('button.btn', { on: { click: () => renderLauncher() } }, 'Choose another'), h('button.btn.ghost', { on: { click: () => win.close() } }, 'close window')))));
       win.setBadge('');
     }
     async function release() {
@@ -163,8 +173,12 @@ export default {
 
     // Keep the program's window glued to this frame. Runs every frame while embedded; only talks to
     // the main process when something actually changed.
+    function schedule() {
+      const moving = document.body.classList.contains('panning') || document.body.classList.contains('wm-busy') || Date.now() - lastChange < 400;
+      if (moving) raf = requestAnimationFrame(sync); else raf = setTimeout(sync, 120);
+    }
     function sync() {
-      raf = requestAnimationFrame(sync);
+      schedule();
       if (!embed) return;
       const mine = Number(win.el.style.zIndex) || 0;
       const full = wm.fsWin === win;
@@ -190,16 +204,16 @@ export default {
       }
       const key = JSON.stringify(p);
       if (key === lastKey) return;
-      lastKey = key;
+      lastKey = key; lastChange = Date.now();
       call('native:place', embed.id, p).catch(() => {});
     }
-    function startSync() { cancelAnimationFrame(raf); raf = requestAnimationFrame(sync); }
-    function stopSync() { cancelAnimationFrame(raf); raf = 0; }
+    function startSync() { stopSync(); lastChange = Date.now(); raf = requestAnimationFrame(sync); }
+    function stopSync() { cancelAnimationFrame(raf); clearTimeout(raf); raf = 0; }
 
     if (state.target && sup.supported) {
       // Restored from a saved layout: programs don't survive a restart inside Elysius IDE.
       panel.append(h('div.empty', h('div', h('b', esc(state.name || basename(state.target)).toUpperCase()), 'was open here last time',
-        h('div.na-actions', h('button.btn.primary', { on: { click: () => launch(state.target, state.name) } }, 'START IT AGAIN'), h('button.btn', { on: { click: () => renderLauncher() } }, 'LAUNCHER')))));
+        h('div.na-actions', h('button.btn.primary', { on: { click: () => launch(state.target, state.name) } }, 'Start again'), h('button.btn', { on: { click: () => renderLauncher() } }, 'Choose another')))));
       host.hidden = true;
       win.setTitle(state.name || 'Desktop App');
       if (state.autostart) { delete state.autostart; launch(state.target, state.name); }
@@ -216,7 +230,7 @@ export default {
       },
       async canClose() {
         if (!embed) return true;
-        const ok = await confirm('Close window', `${embed.title} keeps running: it goes back to its own window on the desktop. (Use "close app" in the toolbar to quit it.)`, { ok: 'RELEASE & CLOSE' });
+        const ok = await confirm('Close window', `${embed.title} keeps running: it goes back to its own window on the desktop. (Use "close app" in the toolbar to quit it.)`, { ok: 'Release and close' });
         return ok;
       },
       destroy() { stopSync(); if (embed) { byId.delete(embed.id); call('native:release', embed.id).catch(() => {}); } }

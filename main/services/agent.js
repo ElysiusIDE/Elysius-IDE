@@ -1,8 +1,8 @@
 'use strict';
 // Solo agents: a conversation with one coding agent (CLI subscription or API key).
 // Write modes:
-//   auto   — the agent edits the project folder directly (review afterwards with Git)
-//   review — the agent works in a private git worktree; its edits come back as proposed
+//   auto  , the agent edits the project folder directly (review afterwards with Git)
+//   review, the agent works in a private git worktree; its edits come back as proposed
 //            changes the user accepts or rejects file by file.
 const fs = require('fs');
 const path = require('path');
@@ -69,7 +69,7 @@ module.exports = (core) => {
       const r = await P.runAgent({
         provider: s.provider, model: s.model || cfg.model || '', key: cfg.key, baseURL: cfg.baseURL,
         cwd, prompt, resume: s.resume, commands: s.commands, signal: ctrl.signal,
-        system: s.mode === 'review' ? 'Your edits go to a sandbox copy; the user reviews them before they reach the real project. Edit files directly — do not ask for permission to edit.' : '',
+        system: s.mode === 'review' ? 'Your edits go to a sandbox copy; the user reviews them before they reach the real project. Edit files directly. Do not ask for permission to edit.' : '',
         onEvent: (ev) => emit(s, ev),
         approve: (command) => new Promise((resolve) => {
           if (s.commands === 'on') { resolve(true); return; } // "allow all" was chosen during this turn

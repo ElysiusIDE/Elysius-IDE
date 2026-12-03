@@ -11,11 +11,11 @@ export default {
     const muted = new Set(state.muted || []); let paused = false; let filter = ''; const events = []; const rate = new Array(60).fill(0); let bucket = 0;
     const chips = h('div.ev-chips');
     const filterInp = h('input.inp', { placeholder: 'filter…', style: { width: '160px' } });
-    const pauseBtn = h('button.btn', { on: { click: () => { paused = !paused; pauseBtn.classList.toggle('on', paused); pauseBtn.textContent = paused ? 'RESUME' : 'PAUSE'; if (!paused) render(); } } }, 'PAUSE');
+    const pauseBtn = h('button.btn', { on: { click: () => { paused = !paused; pauseBtn.classList.toggle('on', paused); pauseBtn.textContent = paused ? 'Resume' : 'Pause'; if (!paused) render(); } } }, 'Pause');
     const spark = h('canvas.ev-spark');
     const list = h('div.ev-list.fill.scroll.sel-text');
     const counter = h('span.c-dim');
-    win.body.append(h('div.toolbar', chips, h('span.sp'), filterInp, pauseBtn, h('button.btn.ghost', { on: { click: () => { events.length = 0; render(); } } }, 'CLEAR')), h('div.ev-rate', spark, counter), list);
+    win.body.append(h('div.toolbar', chips, h('span.sp'), filterInp, pauseBtn, h('button.btn.ghost', { on: { click: () => { events.length = 0; render(); } } }, 'Clear')), h('div.ev-rate', spark, counter), list);
 
     const renderChips = () => {
       chips.innerHTML = '';

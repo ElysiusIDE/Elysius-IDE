@@ -106,7 +106,7 @@ module.exports = (core) => {
     if (!res.ok && !res.text) throw new Error(res.error || 'planning failed');
     r.plan = normalizePlan(extractJson(res.text), r.workers);
     r.phase = 'plan'; update(r);
-    log(r, null, { kind: 'status', text: `plan ready: ${r.plan.tasks.length} task(s) — waiting for your approval` });
+    log(r, null, { kind: 'status', text: `plan ready: ${r.plan.tasks.length} task(s), waiting for your approval` });
   }
 
   // ── phase 2: execute, review, merge ──
@@ -124,7 +124,7 @@ module.exports = (core) => {
     let resume = null;
     let prompt = [
       `You are ${worker.name}, a member of a team of coding agents. An orchestrator assigned you one task; it will review your work.`,
-      `OVERALL GOAL (for context — do only your task):\n${r.goal}`,
+      `OVERALL GOAL (for context, do only your task):\n${r.goal}`,
       `YOUR TASK: ${t.title}\n${t.instructions}`,
       'Make the changes directly in the files of the current directory. Do not commit. Stay inside your task\'s scope. When you are done, reply with a short summary of what you changed.'
     ].join('\n\n');
@@ -171,7 +171,7 @@ module.exports = (core) => {
     if (m.code !== 0) {
       const conflicted = (await SB.git(r.integ.dir, ['diff', '--name-only', '--diff-filter=U'], { allowFail: true })).stdout.split('\n').filter(Boolean);
       if (!conflicted.length) { t.status = 'failed'; t.note = (m.stderr || m.stdout).trim().slice(0, 300); await SB.git(r.integ.dir, ['merge', '--abort'], { allowFail: true }); update(r); return; }
-      log(r, t.id, { kind: 'status', text: `merge conflict in ${conflicted.join(', ')} — orchestrator is resolving it` });
+      log(r, t.id, { kind: 'status', text: `merge conflict in ${conflicted.join(', ')}, resolving` });
       await agent(r, { ...r.orchestrator, name: 'orchestrator' }, {
         cwd: r.integ.cwd, taskId: t.id, label: `orchestrator: resolving conflicts for ${t.id}`,
         prompt: `Merging task "${t.title}" produced git conflicts in: ${conflicted.join(', ')} (paths relative to the repository root).\nEdit those files to resolve every conflict (remove all <<<<<<< ======= >>>>>>> markers), keeping the intent of both sides. Goal for context: ${r.goal}\nDo not run git commands. Reply with a one-line summary.`
@@ -209,9 +209,9 @@ module.exports = (core) => {
       if (r.ctrl.signal.aborted) { await Promise.allSettled(running.values()); throw new Error('cancelled'); }
     }
     const merged = r.tasks.filter((t) => t.status === 'merged');
-    if (!merged.length) throw new Error('No task was approved and merged — nothing to apply');
+    if (!merged.length) throw new Error('No task was approved and merged, nothing to apply');
     r.files = (await SB.changes(r.integ.dir, r.base.base)).map((f) => ({ ...f, abs: path.join(r.base.applyRoot, f.path), state: 'pending' }));
-    r.summary = r.tasks.map((t) => `${t.status === 'merged' ? '✓' : '✗'} ${t.id} ${t.title} — ${t.status}${t.note ? ` (${t.note})` : ''}`).join('\n');
+    r.summary = r.tasks.map((t) => `${t.status === 'merged' ? '✓' : '✗'} ${t.id} ${t.title}, ${t.status}${t.note ? ` (${t.note})` : ''}`).join('\n');
     r.phase = 'final'; update(r);
     if (r.mode === 'auto') {
       await accept(r, r.files.map((f) => f.path), false);

@@ -1,4 +1,4 @@
-// Endless desktop: drag the empty background (or middle-drag, or scroll) to pan around a 2D plane
+// Endless desktop: right-drag the empty background (or middle-drag, or scroll) to pan around a 2D plane
 // of windows. Free look (Ctrl+Shift+F) takes the focus off every window: then you can drag anywhere
 // to move around and zoom out with the mouse wheel to see the whole plane; click a window to go back
 // to it. Ctrl+Shift+A / D / W / S jump to the nearest window left / right / up / down.
@@ -16,12 +16,13 @@ let layer = null; let free = false; let zoomAnim = 0; let zoomTimer = 0; let pre
 export function initCanvas() {
   const desk = document.getElementById('desktop');
 
-  // ── drag the background to pan (also middle button) ──
+  // ── hold the right button (or the middle one) on the background to move around ──
   desk.addEventListener('pointerdown', (e) => {
     if (!wm.canvasOn() || wm.fsWin || free) return;
-    if (!(e.button === 0 || e.button === 1) || !isBackground(e.target)) return;
+    if (!(e.button === 2 || e.button === 1) || !isBackground(e.target)) return;
     e.preventDefault();
-    dragPan(desk, e);
+    // A right click that doesn't move still opens the desktop menu.
+    dragPan(desk, e, e.button === 2 ? (ev) => bus.emit('desktop:menu', ev.clientX, ev.clientY) : null);
   });
   desk.addEventListener('auxclick', (e) => { if (e.button === 1 && isBackground(e.target)) e.preventDefault(); });
 
@@ -38,24 +39,23 @@ export function initCanvas() {
   }, { passive: false });
 
   // ── free look ──
-  layer = h('div#free-layer', h('div.fl-hint', h('b', 'FREE LOOK'), ' drag to move · wheel to zoom · click a window to focus it · Esc or Ctrl+Shift+F to leave'), h('div.fl-zoom'));
+  layer = h('div#free-layer', h('div.fl-hint', h('b', 'FREE LOOK'), ' right-drag to move · scroll to zoom · click a window to open it · Esc to leave'), h('div.fl-zoom'));
   layer.hidden = true;
   desk.appendChild(layer);
   layer.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 && e.button !== 1) return;
+    if (e.button > 2) return;
     e.preventDefault();
-    const label = e.button === 0 ? boardLabelAt(e.clientX, e.clientY) : null;
+    if (e.button !== 0) { dragPan(layer, e); return; } // right (or middle) drag moves around
+    const label = boardLabelAt(e.clientX, e.clientY);
     if (label) { dragBoard(layer, e, label, () => setFree(false, { board: label })); return; }
-    dragPan(layer, e, (ev) => {
-      // A click (no drag) on a window: go back to it.
-      const w = windowAt(ev.clientX, ev.clientY);
-      if (w) { setFree(false, { focus: w, at: { x: ev.clientX, y: ev.clientY } }); return; }
-      // Click inside an empty part of a board: go to it.
-      const b = wm.desk.getBoundingClientRect(); const c = wm.cam();
-      const hit = wm.boardAt(c.x + (ev.clientX - b.left) / wm.zoom, c.y + (ev.clientY - b.top) / wm.zoom);
-      if (hit) setFree(false, { board: hit, at: { x: ev.clientX, y: ev.clientY } });
-    });
+    // Left click picks a window (or a board) and zooms back to it.
+    const w = windowAt(e.clientX, e.clientY);
+    if (w) { setFree(false, { focus: w, at: { x: e.clientX, y: e.clientY } }); return; }
+    const b = wm.desk.getBoundingClientRect(); const c = wm.cam();
+    const hit = wm.boardAt(c.x + (e.clientX - b.left) / wm.zoom, c.y + (e.clientY - b.top) / wm.zoom);
+    if (hit) setFree(false, { board: hit, at: { x: e.clientX, y: e.clientY } });
   });
+  layer.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });
   layer.addEventListener('wheel', (e) => {
     e.preventDefault();
     const d = (e.deltaMode === 1 ? 32 : 1) * (e.deltaY || e.deltaX);
@@ -108,7 +108,7 @@ function windowAt(x, y) {
   return hits.sort((a, b) => (Number(b.el.style.zIndex) || 0) - (Number(a.el.style.zIndex) || 0))[0] || null;
 }
 
-/** Zoom keeping the world point under (px, py) — desktop coordinates — where it is. */
+/** Zoom keeping the world point under (px, py), desktop coordinates, where it is. */
 function zoomAt(z, px, py, { animate = false, done } = {}) {
   z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
   cancelAnimationFrame(zoomAnim); cancelAnimationFrame(wm.panAnim); wm.panRun = null;

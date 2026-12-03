@@ -16,9 +16,9 @@ export default {
     const head = h('div.sm-head');
     const cpu = panel('CPU'); const cores = h('canvas.cores'); cpu.p.appendChild(cores);
     const memBar = h('div.bar.cyan', h('i')); const swapBar = h('div.bar.amber', h('i')); const memInfo = h('div.sm-kv');
-    const mem = panel('MEMORY', h('div', memInfo, memBar, h('div.sm-lbl', 'swap'), swapBar));
-    const disk = panel('DISK I/O');
-    const net = panel('NETWORK');
+    const mem = panel('Memory', h('div', memInfo, memBar, h('div.sm-lbl', 'swap'), swapBar));
+    const disk = panel('Disk');
+    const net = panel('Network');
     const fsList = h('div.sm-fs');
     const top = h('table.grid.sm-top');
     // Top processes: sortable, filterable, and each row can be ended (button, Delete key or right-click).
@@ -26,12 +26,12 @@ export default {
     const filterInp = h('input.inp.sm-filter', { placeholder: 'filter…', spellcheck: false });
     const nSel = h('select.inp.sm-sel', [8, 10, 20, 40].map((n) => h('option', { value: n, selected: n === topN }, `top ${n}`)));
     const sortSel = h('select.inp.sm-sel', [['cpu', 'by CPU'], ['rss', 'by memory']].map(([v, l]) => h('option', { value: v, selected: v === topSort }, l)));
-    const endBtn = h('button.btn.danger', { disabled: true, title: 'End the selected process (Delete)', on: { click: () => endSel('end') } }, 'END PROCESS');
+    const endBtn = h('button.btn.danger', { disabled: true, title: 'End the selected process (Delete)', on: { click: () => endSel('end') } }, 'End process');
     filterInp.addEventListener('input', () => { topFilter = filterInp.value.trim().toLowerCase(); renderTop(); });
     nSel.addEventListener('change', () => { topN = Number(nSel.value); renderTop(); win.save(); });
     sortSel.addEventListener('change', () => { topSort = sortSel.value; renderTop(); win.save(); });
-    el.append(head, cpu.p, mem.p, h('div.sm-row', disk.p, net.p), h('div.sm-panel', h('div.hdr', 'FILESYSTEMS'), fsList),
-      h('div.sm-panel', h('div.hdr', 'PROCESSES', h('span.sp'), filterInp, sortSel, nSel, endBtn, h('button.btn.ghost', { on: { click: () => wm.open('procs') } }, 'manager →')), top));
+    el.append(head, cpu.p, mem.p, h('div.sm-row', disk.p, net.p), h('div.sm-panel', h('div.hdr', 'Disks'), fsList),
+      h('div.sm-panel', h('div.hdr', 'Processes', h('span.sp'), filterInp, sortSel, nSel, endBtn, h('button.btn.ghost', { on: { click: () => wm.open('procs') } }, 'manager →')), top));
 
     const draw = (s, hist) => {
       if (!win.visible) return;
@@ -59,7 +59,7 @@ export default {
       const q = topFilter;
       const list = lastProcs.filter((p) => !q || `${p.pid} ${p.name} ${p.user}`.toLowerCase().includes(q)).sort((a, b) => b[topSort] - a[topSort]).slice(0, topN);
       if (selPid && !lastProcs.some((p) => p.pid === selPid)) selPid = null;
-      top.innerHTML = '<tr><th class="num">PID</th><th>NAME</th><th>USER</th><th class="num">CPU</th><th class="num">MEM</th><th></th></tr>' +
+      top.innerHTML = '<tr><th class="num">PID</th><th>Name</th><th>User</th><th class="num">CPU</th><th class="num">Memory</th><th></th></tr>' +
         list.map((p) => `<tr data-pid="${p.pid}" class="${p.pid === selPid ? 'sel' : ''}"><td class="num c-dim">${p.pid}</td><td>${esc(p.name)}${p.pid === selfPid ? ' <span class="c-mute">(phantom)</span>' : ''}</td><td class="c-dim">${esc(p.user)}</td><td class="num ${p.cpu > 50 ? 'c-red' : p.cpu > 10 ? 'c-amber' : ''}">${p.cpu.toFixed(1)}</td><td class="num">${bytes(p.rss)}</td><td class="sm-end">${p.pid === selfPid || p.pid <= 4 ? '' : '<button class="btn ghost sm-x" data-end="1" title="End process">✕</button>'}</td></tr>`).join('');
       endBtn.disabled = !selPid || selPid === selfPid;
     }

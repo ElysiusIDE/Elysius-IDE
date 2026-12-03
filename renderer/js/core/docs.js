@@ -40,7 +40,7 @@ class TextModel {
   dispose() { this.fns.clear(); }
 }
 
-// Virtual document providers keyed by URI scheme (e.g. collab://) — used for live-shared files.
+// Virtual document providers keyed by URI scheme (e.g. collab://), used for live-shared files.
 const schemes = new Map();
 export function registerScheme(name, provider) { schemes.set(name, provider); }
 const schemeOf = (p) => { const m = /^([a-z]+):\/\//.exec(p); return m && schemes.has(m[1]) ? schemes.get(m[1]) : null; };
@@ -135,7 +135,7 @@ bus.on('fs:changed', async (paths) => {
     let st; try { st = await call('fs:stat', p); } catch { continue; }
     if (Math.abs(st.mtime - doc.mtime) < 1) continue; // our own write
     if (doc.dirty) {
-      if (!doc.conflict) { doc.conflict = true; toast(`${doc.name} changed on disk while you have unsaved edits`, 'warn', 'CONFLICT'); bus.emit('doc:dirty', doc); }
+      if (!doc.conflict) { doc.conflict = true; toast(`${doc.name} changed on disk while you have unsaved edits`, 'warn', 'Conflict'); bus.emit('doc:dirty', doc); }
       continue;
     }
     try {

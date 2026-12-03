@@ -176,6 +176,7 @@ module.exports = (core) => {
       return true;
     }
     const R = { x: sx(rect.x), y: sy(rect.y), w: px(rect.w), h: px(rect.h) };
+    e.want = R; e.dpr = dpr; e.frame = rect; // what the program should occupy
     const key = JSON.stringify([R, clip, cover, dpr]);
     if (e.last !== key || top) {
       const flags = C.SWP_NOACTIVATE | (e.visible ? 0 : C.SWP_SHOWWINDOW) | (top ? 0 : C.SWP_NOZORDER);
@@ -215,6 +216,27 @@ module.exports = (core) => {
   }, 300);
   if (watch.unref) watch.unref();
   core.onShutdown(() => clearInterval(watch));
+
+  // One window, not two: if the program resizes or moves itself (dragging its own edges, a minimum
+  // size, maximizing), the Elysius frame follows it.
+  const follow = setInterval(() => {
+    if (!embeds.size) return;
+    for (const e of embeds.values()) {
+      if (!e.visible || !e.want || !a.IsWindow(e.hwnd) || a.IsIconic(e.hwnd)) continue;
+      const r = W.rectOf(a, e.hwnd);
+      if (Math.abs(r.x - e.want.x) < 3 && Math.abs(r.y - e.want.y) < 3 && Math.abs(r.w - e.want.w) < 3 && Math.abs(r.h - e.want.h) < 3) { e.drift = null; continue; }
+      // Wait until the change is the same twice in a row, so our own move in progress isn't mistaken.
+      const key = `${r.x},${r.y},${r.w},${r.h}`;
+      if (e.drift !== key) { e.drift = key; continue; }
+      e.drift = null;
+      const dpr = e.dpr || 1;
+      const delta = { dx: (r.x - e.want.x) / dpr, dy: (r.y - e.want.y) / dpr, dw: (r.w - e.want.w) / dpr, dh: (r.h - e.want.h) / dpr };
+      e.want = r; e.last = null;
+      core.emit('native:resized', { id: e.id, ...delta });
+    }
+  }, 70);
+  if (follow.unref) follow.unref();
+  core.onShutdown(() => clearInterval(follow));
 
   return {
     'native:supported': async () => ({ supported: supported(), platform: process.platform, reason: supported() ? null : (process.platform !== 'win32' ? 'Embedding desktop apps is available on Windows. On this system apps open in their own windows.' : !a ? 'The koffi module is missing (npm install).' : 'Not available in this runtime.') }),

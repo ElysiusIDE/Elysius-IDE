@@ -66,7 +66,7 @@ export default {
     const input = h('textarea.inp.ag-input', { rows: 3, placeholder: 'Ask the agent to build, fix or explain something…  (Enter to send, Shift+Enter for a new line)', spellcheck: false });
     const attach = h('input', { type: 'checkbox', checked: state.attach !== false });
     const fileChip = h('span.ag-chip');
-    const send = h('button.btn.primary.ag-send', { on: { click: () => (busy ? stop() : submit()) } }, 'SEND');
+    const send = h('button.btn.primary.ag-send', { on: { click: () => (busy ? stop() : submit()) } }, 'Send');
     const where = h('span.c-dim.ag-where');
     const composer = h('div.ag-compose', input, h('div.ag-compose-bar', h('label.chk', { title: 'Tell the agent which file you have open' }, attach, 'active file'), fileChip, where, h('span.sp'), send));
     win.body.append(toolbar, main, composer);
@@ -95,7 +95,7 @@ export default {
     }
     function setBusy(b) {
       busy = b;
-      send.textContent = b ? '■ STOP' : 'SEND';
+      send.textContent = b ? 'Stop' : 'Send';
       send.classList.toggle('danger', b); send.classList.toggle('primary', !b);
       dot.classList.toggle('on', b); dot.title = b ? 'working' : 'idle';
       prov.disabled = mode.disabled = b;
@@ -123,7 +123,7 @@ export default {
       if (!text) return;
       const p = providerInfo(cfg.provider);
       if (!p.available) {
-        toast(p.kind === 'cli' ? `${p.label} is not installed yet — see Accounts.` : `Add a ${p.label} key in Accounts first.`, 'warn');
+        toast(p.kind === 'cli' ? `${p.label} is not installed yet. See Accounts.` : `Add a ${p.label} key in Accounts first.`, 'warn');
         showAccounts(true);
         return;
       }
@@ -139,7 +139,7 @@ export default {
     function stop() { if (session) call('agent:stop', session.sid).catch(fail); }
     async function newChat() {
       if (busy) stop();
-      if (pending && !(await confirm('New conversation', `${pending} proposed change(s) are still waiting. Start over and drop them?`, { danger: true, ok: 'DROP' }))) return;
+      if (pending && !(await confirm('New conversation', `${pending} proposed change(s) are still waiting. Start over and drop them?`, { danger: true, ok: 'Drop' }))) return;
       if (session) { await call('agent:close', session.sid).catch(() => {}); session = null; }
       cfg.resume = null; log.clear(); changes.setFiles([]); changes.hidden = true; pending = 0; setBusy(false);
       win.save();
@@ -161,7 +161,7 @@ export default {
     }));
     offs.push(bus.on('project:changed', async (root) => {
       if (cfg.root === root) return;
-      if (busy || pending) { toast('The agent keeps working on its current project until you start a new chat.', 'info', 'AGENT'); return; }
+      if (busy || pending) { toast('The agent keeps working on its current project until you start a new chat.', 'info', 'Agent'); return; }
       cfg.root = root;
       if (session) await reconfigure({ root });
       syncControls();
@@ -177,7 +177,7 @@ export default {
     return {
       serialize: () => ({ live: liveOn, provider: cfg.provider, model: cfg.model, mode: cfg.mode, commands: cfg.commands, root: cfg.root, attach: attach.checked, resume: cfg.mode === 'auto' ? (session && session.resume) || cfg.resume : null, log: log.items() }),
       onFocus: () => setTimeout(() => input.focus(), 0),
-      canClose: async () => !pending || confirm('Close agent', `${pending} proposed change(s) have not been accepted. Close and drop them?`, { danger: true, ok: 'CLOSE' }),
+      canClose: async () => !pending || confirm('Close agent', `${pending} proposed change(s) have not been accepted. Close and drop them?`, { danger: true, ok: 'Close' }),
       destroy() {
         offs.forEach((f) => f()); clearInterval(fileTimer); prov.dispose && prov.dispose();
         if (session) call('agent:close', session.sid).catch(() => {});

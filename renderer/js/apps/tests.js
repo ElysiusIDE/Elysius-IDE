@@ -43,7 +43,7 @@ export default {
   async create(win, state) {
     let run = null; let output = ''; let history = state.history || []; const offs = [];
     const cmd = h('input.inp', { value: state.command || '', placeholder: 'test command (auto-detected)', style: { flex: 1 }, spellcheck: false });
-    const fw = h('span.pill.c-cyan', '—');
+    const fw = h('span.pill.c-cyan', '-');
     const runBtn = h('button.btn.primary', { on: { click: () => (run ? stop() : start()) } }, '▶ RUN');
     const watch = h('input', { type: 'checkbox', checked: !!state.watch });
     const counters = h('div.tst-counters');
@@ -59,7 +59,7 @@ export default {
     }
     function renderCounts(r, running) {
       const t = r.total || r.passed + r.failed + r.skipped;
-      counters.innerHTML = `<div><b class="c-acc">${r.passed}</b><span>passed</span></div><div><b class="${r.failed ? 'c-red' : 'c-dim'}">${r.failed}</b><span>failed</span></div><div><b class="c-amber">${r.skipped}</b><span>skipped</span></div><div><b>${t}</b><span>total</span></div><div><b class="c-dim">${running ? '<span class="spin"></span>' : run === null && history[0] ? dur(history[0].ms) : '—'}</b><span>${running ? 'running' : 'duration'}</span></div>`;
+      counters.innerHTML = `<div><b class="c-acc">${r.passed}</b><span>passed</span></div><div><b class="${r.failed ? 'c-red' : 'c-dim'}">${r.failed}</b><span>failed</span></div><div><b class="c-amber">${r.skipped}</b><span>skipped</span></div><div><b>${t}</b><span>total</span></div><div><b class="c-dim">${running ? '<span class="spin"></span>' : run === null && history[0] ? dur(history[0].ms) : '-'}</b><span>${running ? 'running' : 'duration'}</span></div>`;
       const [p, f, s] = bar.children;
       p.style.width = t ? (r.passed / t) * 100 + '%' : '0'; f.style.width = t ? (r.failed / t) * 100 + '%' : '0'; s.style.width = t ? (r.skipped / t) * 100 + '%' : '0';
       bar.classList.toggle('running', !!running);

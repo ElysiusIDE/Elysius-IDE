@@ -35,7 +35,32 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }
 ]);
 
-app.commandLine.appendSwitch('enable-features', 'CanvasOopRasterization');
+// ── graphics: draw on the GPU, and fall back to software on machines where the GPU keeps crashing ──
+const gpuFile = () => path.join(app.getPath('userData'), 'gpu.json');
+const readJsonSync = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return {}; } };
+const gpuState = readJsonSync(gpuFile());
+const userSettings = readJsonSync(path.join(app.getPath('userData'), 'store', 'settings.json'));
+const useGpu = userSettings.hardwareAcceleration !== false && !(gpuState.crashes >= 3);
+if (useGpu) {
+  app.commandLine.appendSwitch('enable-gpu-rasterization');
+  app.commandLine.appendSwitch('enable-zero-copy');
+  app.commandLine.appendSwitch('force_high_performance_gpu'); // laptops with two graphics chips
+  app.commandLine.appendSwitch('enable-features', 'CanvasOopRasterization');
+} else app.disableHardwareAcceleration();
+app.on('child-process-gone', (_e, d) => {
+  if (d.type !== 'GPU' || d.reason === 'clean-exit' || d.reason === 'killed') return;
+  gpuState.crashes = (gpuState.crashes || 0) + 1;
+  try { fs.mkdirSync(path.dirname(gpuFile()), { recursive: true }); fs.writeFileSync(gpuFile(), JSON.stringify(gpuState)); } catch { /* read-only profile */ }
+});
+
+// ── never die silently: write problems to crash.log and keep running ──
+function crashLog(kind, err) {
+  const line = `${new Date().toISOString()} ${kind}: ${(err && err.stack) || err}\n`;
+  console.error(line);
+  try { const f = path.join(app.getPath('userData'), 'crash.log'); if (fs.existsSync(f) && fs.statSync(f).size > 1e6) fs.rmSync(f); fs.appendFileSync(f, line); } catch { /* nowhere to write */ }
+}
+process.on('uncaughtException', (e) => crashLog('uncaughtException', e));
+process.on('unhandledRejection', (e) => crashLog('unhandledRejection', e));
 // A second launch (e.g. Explorer's "Open with Elysius IDE") hands its paths to the running copy and leaves at once.
 if (!app.requestSingleInstanceLock()) app.exit(0);
 
@@ -43,8 +68,9 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 // opened by the running window: files in the editor, programs as desktop apps, folders as projects.
 const pendingOpen = [];
 function pathsFromArgv(argv, cwd) {
-  // Packaged: [exe, ...args]. Development: [electron, appDir, ...args].
-  const rest = argv.slice(process.defaultApp ? 2 : 1).filter((a) => a && !a.startsWith('-'));
+  // Packaged: [exe, ...args]. Development: [electron, appDir, ...args]. Chromium may add or move
+  // switches (especially for a second launch), so skip only the program itself and our own folder.
+  const rest = argv.slice(1).filter((a) => a && !a.startsWith('-'));
   const out = [];
   for (const a of rest) {
     const p = path.resolve(cwd || process.cwd(), a);
@@ -83,6 +109,15 @@ const WEB_PREFS = () => ({
   devTools: true
 });
 function guardPage(win) {
+  // A crashed page is reloaded instead of leaving a blank window.
+  let lastReload = 0;
+  win.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit') return;
+    crashLog('render-process-gone', d.reason);
+    if (Date.now() - lastReload < 10000 || win.isDestroyed()) return;
+    lastReload = Date.now();
+    setTimeout(() => { if (!win.isDestroyed()) win.webContents.reload(); }, 500);
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -233,10 +268,20 @@ app.whenReady().then(() => {
       launchCommand: () => ({ exe: process.execPath, args: process.defaultApp ? [app.getAppPath()] : [], packaged: !process.defaultApp }),
       openMain: () => { if (mainWindow && !mainWindow.isDestroyed()) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); } else createWindow(); return true; },
       // API keys for agents are encrypted with the OS keychain (DPAPI / Keychain / libsecret).
+      // Newer Electron versions replace the blocking safeStorage calls with async ones; use whichever exists.
       secrets: {
-        available: () => safeStorage.isEncryptionAvailable(),
-        encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
-        decrypt: (b) => safeStorage.decryptString(Buffer.from(b, 'base64'))
+        available: async () => {
+          try { return typeof safeStorage.isAsyncEncryptionAvailable === 'function' ? await safeStorage.isAsyncEncryptionAvailable() : safeStorage.isEncryptionAvailable(); } catch (e) { crashLog('safeStorage', e); return false; }
+        },
+        encrypt: async (s) => (typeof safeStorage.encryptStringAsync === 'function' ? await safeStorage.encryptStringAsync(s) : safeStorage.encryptString(s)).toString('base64'),
+        decrypt: async (b) => {
+          const buf = Buffer.from(b, 'base64');
+          if (typeof safeStorage.decryptStringAsync === 'function') {
+            try { const r = await safeStorage.decryptStringAsync(buf); return typeof r === 'string' ? r : r.result; }
+            catch (e) { if (typeof safeStorage.decryptString !== 'function') throw e; } // saved by an older version
+          }
+          return safeStorage.decryptString(buf);
+        }
       },
       // Embedding desktop apps (services/native.js): our window handle and processes, shortcut targets, icons.
       native: {
@@ -245,6 +290,8 @@ app.whenReady().then(() => {
         shortcut: (p) => (process.platform === 'win32' ? shell.readShortcutLink(p).target || '' : ''),
         icon: async (p) => { try { return (await app.getFileIcon(p, { size: 'large' })).toDataURL(); } catch { return null; } }
       },
+      gpu: () => ({ enabled: useGpu, crashes: gpuState.crashes || 0, status: app.getGPUFeatureStatus() }),
+      gpuReset: () => { gpuState.crashes = 0; try { fs.writeFileSync(gpuFile(), JSON.stringify(gpuState)); } catch { /* ignore */ } },
       versions: { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node }
     }
   });

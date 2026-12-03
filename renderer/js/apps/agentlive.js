@@ -42,10 +42,10 @@ export default {
     const openBtn = h('button.btn.ghost', { title: 'Open this file in an editor', on: { click: () => current && bus.emit('open-file', joinPath(current.root, current.rel), {}) } }, 'open in editor');
     const host = h('div.lv-diff');
     const log = transcript({ compact: true });
-    const logBox = h('div.lv-log', h('div.hdr', 'COMMANDS & TOOLS'), log.el);
+    const logBox = h('div.lv-log', h('div.hdr', 'Commands'), log.el);
     win.body.append(
       h('div.toolbar', h('span.lv-dot'), fileName, h('span.sp'), h('label.chk', { title: 'Jump to each file the agent changes' }, followBox, 'follow'), openBtn),
-      h('div.lv-main', h('div.lv-side', h('div.hdr', 'FILES TOUCHED'), list), h('div.lv-center', host, logBox))
+      h('div.lv-main', h('div.lv-side', h('div.hdr', 'Files'), list), h('div.lv-center', host, logBox))
     );
 
     const monaco = await loadMonaco();
@@ -102,7 +102,7 @@ export default {
         if (follow || !current) show(f); else if (current && current.root === root && current.rel === rel) show(f); else renderList();
       },
       log(ev) { if (['tool', 'tool_result', 'error', 'status'].includes(ev.kind)) log.push(ev); },
-      turnStarted() { log.push({ kind: 'status', text: `— new turn ${new Date().toTimeString().slice(0, 8)} —` }); }
+      turnStarted() { log.push({ kind: 'status', text: `New turn ${new Date().toTimeString().slice(0, 8)}` }); }
     };
     return {
       ...api,

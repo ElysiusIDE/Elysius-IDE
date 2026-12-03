@@ -1,4 +1,4 @@
-/* Elysius IDE — agent windows (solo Agent + Agent Team) */
+/* Elysius IDE, agent windows (solo Agent + Agent Team) */
 .c-mute { color: var(--mute); }
 
 .ag-bar .inp { height: 22px; }
@@ -132,15 +132,16 @@
 @keyframes wa-load { from { left: -35%; } to { left: 100%; } }
 .wa-stage { flex: 1; min-height: 0; position: relative; display: flex; background: #fff; }
 .wa-view { flex: 1; width: 100%; height: 100%; border: 0; display: flex; background: #fff; }
-.wa-home { flex: 1; min-height: 0; padding: 4px 12px 16px; }
-.wa-hero { display: grid; gap: 2px; padding: 10px 8px 4px; }
-.wa-hero b { color: var(--fg-hi); letter-spacing: .2em; font-weight: 500; }
-.wa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; padding: 0 8px 6px; }
-.wa-tile { display: grid; justify-items: center; gap: 5px; padding: 10px 4px 8px; border: 1px solid var(--line); background: var(--bg1); color: var(--fg); cursor: pointer; font: inherit; font-size: var(--fs-s); min-width: 0; transition: border-color var(--t), transform var(--t); }
-.wa-tile:hover { border-color: var(--c, var(--accent)); transform: translateY(-1px); }
-.wa-mono { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--c, var(--accent)); color: var(--c, var(--accent)); font-weight: 700; letter-spacing: .02em; box-shadow: 0 0 10px color-mix(in srgb, var(--c, #0f6) 35%, transparent); }
-.wa-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.wa-add .wa-mono { border-style: dashed; color: var(--dim); border-color: var(--line3); box-shadow: none; }
+.wa-home { flex: 1; min-height: 0; padding: 6px 14px 16px; }
+.wa-section { color: var(--dim); margin: 12px 0 5px; font-size: var(--fs-s); }
+.wa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px 8px; }
+.wa-tile { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 6px 8px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--fg); cursor: pointer; font: inherit; text-align: left; }
+.wa-tile:hover { background: var(--bg2); }
+.wa-name { white-space: nowrap; color: var(--fg-hi); }
+.wa-host { color: var(--mute); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.wa-add .wa-name { color: var(--dim); }
+.wa-note { color: var(--mute); font-size: var(--fs-s); margin-top: 16px; }
+.wa-link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
 .wa-error { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; background: var(--bg); color: var(--fg); text-align: center; padding: 20px; }
 .wa-error b { color: var(--red); letter-spacing: .2em; }
 .wa-error-act { display: flex; gap: 6px; margin-top: 6px; }

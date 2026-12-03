@@ -18,20 +18,21 @@ export default {
       shellCtl.innerHTML = '';
       const st = await call('shell:status').catch((e) => ({ supported: false, reason: e.message }));
       if (!st.supported) { shellCtl.append(h('span.c-dim', st.reason || 'not available')); return; }
-      const label = h('span' + (st.installed ? '.c-acc' : '.c-dim'), st.installed ? (st.stale ? 'on (points to an older location)' : 'on') : st.partial ? 'partly on' : 'off');
+      const label = h('span' + (st.installed ? '.c-acc' : '.c-dim'), st.installed ? (st.stale ? 'on (needs an update)' : 'on') : st.partial ? 'partly on' : 'off');
       const btn = h('button.btn' + (st.installed && !st.stale ? '' : '.primary'), { on: { click: async () => {
         try {
           const next = st.installed && !st.stale ? await call('shell:unregister') : await call('shell:register');
-          toast(next.installed ? 'Right-click any file or folder in Explorer → “Open with Elysius IDE”' : 'Removed from the Explorer menu', 'info', 'EXPLORER');
+          toast(next.installed ? 'Right-click any file or folder in Explorer → “Open with Elysius IDE”' : 'Removed from the Explorer menu', 'info', 'Explorer');
         } catch (e) { toast(e.message, 'error'); }
         drawShell();
-      } } }, st.installed ? (st.stale ? 'UPDATE' : 'REMOVE') : 'ADD TO EXPLORER');
+      } } }, st.installed ? (st.stale ? 'Update' : 'Remove') : 'Add');
       shellCtl.append(label, btn);
     }
     function render() {
       drawShell();
+      call('app:gpu').then((g) => { if (g && g.crashes >= 3) toast('The graphics card crashed several times, so it is switched off. Turning acceleration off and on again retries it.', 'warn', 'Graphics'); }).catch(() => {});
       el.innerHTML = '';
-      el.appendChild(h('div.hdr', 'THEME'));
+      el.appendChild(h('div.hdr', 'Theme'));
       const grid = h('div.set-themes');
       for (const [k, t] of Object.entries(THEMES)) {
         const tile = h('button.set-theme' + (settings.theme === k ? '.on' : ''), { style: { background: t.bg, borderColor: settings.theme === k ? t.accent : t.line2, color: t.fg },
@@ -42,7 +43,7 @@ export default {
       el.appendChild(grid);
       const row = (label, ctl, hint) => h('div.set-row', h('div', h('span', label), hint ? h('small.c-dim', hint) : null), ctl);
       const range = (k, min, max, step, fmt = (v) => v) => { const v = h('span.c-acc', String(fmt(settings[k]))); const r = h('input', { type: 'range', min, max, step, value: settings[k] }); r.addEventListener('input', () => { v.textContent = fmt(Number(r.value)); setSetting(k, Number(r.value)); }); return h('div.set-ctl', r, v); };
-      const toggle = (k) => { const c = h('input', { type: 'checkbox', checked: !!settings[k] }); c.addEventListener('change', () => setSetting(k, c.checked)); return h('label.chk', c); };
+      const toggle = (k) => { const c = h('input', { type: 'checkbox', checked: !!settings[k] }); c.addEventListener('change', () => { setSetting(k, c.checked); if (k === 'hardwareAcceleration' && c.checked) call('app:gpuReset').catch(() => {}); }); return h('label.chk', c); };
       const text = (k, ph) => { const i = h('input.inp', { value: settings[k] || '', placeholder: ph, spellcheck: false }); i.addEventListener('change', () => setSetting(k, i.value.trim())); return i; };
       const color = () => { const i = h('input', { type: 'color', value: settings.accent || THEMES[settings.theme].accent }); i.addEventListener('input', () => setSetting('accent', i.value)); return h('div.set-ctl', i, h('button.btn.ghost', { on: { click: () => { setSetting('accent', ''); render(); } } }, 'reset')); };
       el.append(
@@ -53,37 +54,39 @@ export default {
         row('Reduce motion', toggle('reduceMotion')),
         row('Interface font size', range('uiFontSize', 10, 15, 1, (v) => v + 'px')),
         row('Boot sequence', toggle('boot'), 'show the startup diagnostics screen'),
-        h('div.hdr', 'WINDOW MANAGER'),
+        h('div.hdr', 'Windows'),
         row('Snap to screen edges', toggle('snap'), 'drag to edges / corners'),
         row('Ctrl+arrows arrange windows', toggle('ctrlArrowSnap'), 'like Win+arrows. Turn off to keep Ctrl+arrows for word jumps in the editor and terminal (Ctrl+Alt+arrows always arrange)'),
         row('Magnetic alignment', range('magnet', 0, 24, 1, (v) => (v ? v + 'px' : 'off')), 'hold Alt while dragging to bypass'),
-        row('Endless desktop canvas', toggle('canvas'), 'drag the empty desktop (or scroll) to pan around a 2D plane of windows; Alt+drag a window to a screen edge to carry it along. Ctrl+Alt+Home goes back to the start'),
-        h('div.hdr', 'EDITOR'),
+        row('Endless desktop canvas', toggle('canvas'), 'right-drag the empty desktop (or scroll) to move around; Alt+drag a window to a screen edge to carry it along. Ctrl+Alt+Home goes back to the start'),
+        h('div.hdr', 'Editor'),
         row('Font size', range('editorFontSize', 10, 22, 1, (v) => v + 'px')),
         row('Tab size', range('tabSize', 2, 8, 1)),
         row('Minimap', toggle('minimap')),
         row('Word wrap', toggle('wordWrap')),
         row('Font ligatures', toggle('fontLigatures')),
         row('Auto-save', toggle('autosave'), 'saves 1.2s after you stop typing'),
-        h('div.hdr', 'TERMINAL'),
+        h('div.hdr', 'Terminal'),
         row('Font size', range('terminalFontSize', 10, 22, 1, (v) => v + 'px')),
         row('Cursor blink', toggle('cursorBlink')),
         row('Shell', text('shell', pty ? pty.defaultShell : 'default'), 'absolute path; empty = system default'),
-        h('div.hdr', 'WINDOWS EXPLORER'),
+        h('div.hdr', 'Graphics'),
+        row('Hardware acceleration', toggle('hardwareAcceleration'), 'draw with the graphics card. Applies after a restart'),
+        h('div.hdr', 'Windows Explorer'),
         row('“Open with Elysius IDE”', shellCtl, 'adds it to the right-click menu of files, folders and folder backgrounds (this Windows user only). Scripts open in the editor, programs run inside Elysius, folders open as the project'),
-        h('div.hdr', 'AI AGENTS'),
+        h('div.hdr', 'Agents'),
         h('div.set-agents', accountsPanel()),
-        h('div.hdr', 'SYSTEM'),
+        h('div.hdr', 'System'),
         h('div.kv.set-info', { html: info ? [
-          ['platform', `${info.platform} ${info.arch}`], ['user', `${info.user}@${info.hostname}`], ['electron', info.versions.electron || '—'], ['chrome', info.versions.chrome || '—'], ['node', info.versions.node],
-          ['pty', pty ? (pty.native ? 'node-pty (native)' : `fallback bridge — ${pty.error || ''}`) : '—'], ['data dir', info.dataDir],
+          ['platform', `${info.platform} ${info.arch}`], ['user', `${info.user}@${info.hostname}`], ['electron', info.versions.electron || '-'], ['chrome', info.versions.chrome || '-'], ['node', info.versions.node],
+          ['pty', pty ? (pty.native ? 'node-pty (native)' : `fallback bridge, ${pty.error || ''}`) : '-'], ['data dir', info.dataDir],
           ['tools', Object.entries(info.tools).map(([k, v]) => `${k}:${v ? '✓' : '✗'}`).join('  ')]
         ].map(([k, v]) => `<span>${esc(k)}</span><span class="sel-text">${esc(v)}</span>`).join('') : '' }),
         h('div.toolbar', { style: { border: 0, background: 'none', padding: '10px 0' } }, h('button.btn.danger', { on: { click: async () => {
-          if (!(await confirm('Reset settings', 'Restore every setting to its default?', { danger: true, ok: 'RESET' }))) return;
+          if (!(await confirm('Reset settings', 'Restore every setting to its default?', { danger: true, ok: 'Reset' }))) return;
           for (const [k, v] of Object.entries(DEFAULTS)) setSetting(k, v);
           render(); toast('settings reset');
-        } } }, 'RESET TO DEFAULTS'))
+        } } }, 'Reset to defaults'))
       );
     }
     render();

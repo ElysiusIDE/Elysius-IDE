@@ -1,4 +1,4 @@
-// Database explorer: SQLite / PostgreSQL / MySQL — schema browser, SQL editor, result grid.
+// Database explorer: SQLite / PostgreSQL / MySQL, schema browser, SQL editor, result grid.
 import { h, esc, copy, basename } from '../core/dom.js';
 import { call } from '../core/api.js';
 import { loadMonaco } from '../core/docs.js';
@@ -11,9 +11,9 @@ export default {
   async create(win, state) {
     let conn = null; let cfg = state.conn || null; let tables = []; let result = null; let history = state.history || [];
     const offs = [];
-    const connBtn = h('button.btn.primary', { on: { click: () => connectDialog() } }, 'CONNECT');
+    const connBtn = h('button.btn.primary', { on: { click: () => connectDialog() } }, 'Connect');
     const label = h('span.c-dim');
-    const runBtn = h('button.btn.primary', { disabled: true, on: { click: () => run() } }, '▶ RUN');
+    const runBtn = h('button.btn.primary', { disabled: true, on: { click: () => run() } }, 'Run');
     const side = h('div.db-side.scroll');
     const edHost = h('div.db-editor');
     const resHead = h('div.toolbar.db-reshead');
@@ -73,8 +73,8 @@ export default {
         { key: 'password', label: 'Password (kept in memory only)', type: 'password', value: '' },
         { key: 'database', label: 'Database', value: c.database || '' },
         { key: 'ssl', label: 'Use TLS', type: 'checkbox', value: !!c.ssl },
-        ...(saved.length ? [{ key: 'savedIdx', label: 'Or load a saved connection', type: 'select', value: '', options: [{ value: '', label: '—' }, ...saved.map((s, i) => ({ value: String(i), label: s.type === 'sqlite' ? `sqlite · ${s.file}` : `${s.type} · ${s.user}@${s.host}/${s.database}` }))] }] : [])
-      ], { ok: 'CONNECT' });
+        ...(saved.length ? [{ key: 'savedIdx', label: 'Or load a saved connection', type: 'select', value: '', options: [{ value: '', label: '-' }, ...saved.map((s, i) => ({ value: String(i), label: s.type === 'sqlite' ? `sqlite · ${s.file}` : `${s.type} · ${s.user}@${s.host}/${s.database}` }))] }] : [])
+      ], { ok: 'Connect' });
       if (!pick) return;
       let conf = pick;
       if (pick.savedIdx) { const s = saved[Number(pick.savedIdx)]; conf = { ...s, password: pick.password }; if (s.type !== 'sqlite' && !pick.password) { connectDialog(s); return; } }
@@ -89,9 +89,9 @@ export default {
         conn = await call('db:connect', c.type === 'sqlite' ? { type: 'sqlite', file: c.file } : c);
         cfg = { ...c, password: undefined };
         label.innerHTML = `<span class="c-acc">●</span> ${esc(conn.kind)} · ${esc(conn.label)} <span class="c-mute">${esc(conn.engine)}</span>`;
-        win.setSub(conn.label); runBtn.disabled = false; connBtn.textContent = 'SWITCH'; connBtn.classList.remove('primary');
+        win.setSub(conn.label); runBtn.disabled = false; connBtn.textContent = 'Switch'; connBtn.classList.remove('primary');
         await loadTables(); win.save();
-      } catch (e) { fail(e, 'CONNECT'); }
+      } catch (e) { fail(e, 'Connect'); }
     }
 
     async function loadTables() {
@@ -119,7 +119,7 @@ export default {
     async function run(sql) {
       if (!conn) { connectDialog(); return; }
       sql = sql || getSql();
-      if (/^\s*(drop|truncate|delete\s+from\s+\S+\s*;?\s*$|alter)/i.test(sql) && !(await confirm('Destructive statement', `This statement modifies or deletes data/schema:\n\n${sql.slice(0, 300)}`, { danger: true, ok: 'RUN IT' }))) return;
+      if (/^\s*(drop|truncate|delete\s+from\s+\S+\s*;?\s*$|alter)/i.test(sql) && !(await confirm('Destructive statement', `This statement modifies or deletes data/schema:\n\n${sql.slice(0, 300)}`, { danger: true, ok: 'Run it' }))) return;
       resHead.innerHTML = '<span class="spin"></span> running…';
       try {
         result = await call('db:query', conn.id, sql);
@@ -143,7 +143,7 @@ export default {
     }
     const toCsv = (r) => [r.columns, ...r.rows].map((row) => row.map((v) => (v === null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))).join(',')).join('\n');
 
-    side.appendChild(h('div.empty', { html: '<div><b>NOT CONNECTED</b>SQLite files open directly.<br>Server credentials are never written to disk.</div>' }));
+    side.appendChild(h('div.empty', { html: '<div><b>Not connected</b>SQLite files open directly.<br>Server credentials are never written to disk.</div>' }));
     resHead.innerHTML = '<span class="c-mute">results appear here</span>';
     if (cfg && cfg.type === 'sqlite' && cfg.file) connect(cfg);
     else if (cfg && cfg.type) { label.textContent = `last: ${cfg.type} ${cfg.user || ''}@${cfg.host || ''}/${cfg.database || ''} (password required)`; }

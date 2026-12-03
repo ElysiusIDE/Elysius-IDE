@@ -4,6 +4,7 @@ import { loadSettings, settings } from './core/settings.js';
 import { chooseTheme } from './core/welcome.js';
 import { TOOL_KEYS, rememberClosed } from './core/keys.js';
 import { openPaths } from './core/openpath.js';
+import { setUpExplorerMenu } from './core/explorer-menu.js';
 import { wm } from './core/wm.js';
 import { initShell, boot, applyPreset } from './core/shell.js';
 import { initCanvas } from './core/canvas.js';
@@ -74,14 +75,14 @@ async function solo(token) {
   initShell();
   await initProject();
   const spec = await call('app:soloSpec', token).catch(() => null);
-  if (!spec || !wm.apps.has(spec.app)) { document.body.insertAdjacentHTML('beforeend', '<div class="empty"><div><b>NOTHING TO SHOW</b>this pop-out has no tool (it may have been reloaded)</div></div>'); return; }
+  if (!spec || !wm.apps.has(spec.app)) { document.body.insertAdjacentHTML('beforeend', '<div class="empty"><div><b>Nothing to show</b>this pop-out has no tool (it may have been reloaded)</div></div>'); return; }
   if (spec.project) await openProject(spec.project, { silent: true });
   startTelemetry();
   loadBreakpoints().catch(() => {});
   loadMonaco();
   const win = await wm.open(spec.app, { state: spec.state || {}, maximized: true });
   if (spec.title && spec.title !== win.app.title) win.setTitle(spec.title);
-  const syncTitle = () => { document.title = `${win.title}${win.sub ? ' — ' + win.sub : ''} · Elysius IDE`; call('app:setTitle', document.title).catch(() => {}); };
+  const syncTitle = () => { document.title = `${win.title}${win.sub ? ', ' + win.sub : ''} · Elysius IDE`; call('app:setTitle', document.title).catch(() => {}); };
   syncTitle(); bus.on('wm:changed', debounce(syncTitle, 200));
   // Closing the tool closes its window; docking sends it back to the main Elysius IDE window.
   let closing = false;
@@ -132,12 +133,13 @@ async function main() {
       await openProject(info.cwd && info.cwd !== '/' ? info.cwd : info.home, { silent: true });
     }
     await applyPreset('Dev station', { replace: false });
-    toast('Drag windows by their title bar. Throw them at screen edges to snap. Ctrl+Shift+P opens the command palette.', 'info', 'WELCOME TO ELYSIUS IDE', 9000);
+    toast('F1 shows the keyboard shortcuts.', 'info', 'Welcome', 6000);
   }
 
   await startWorkspaces();
   // Files and folders this launch was asked to open ("Open with Elysius IDE").
   openPaths(await call('app:takeOpenPaths').catch(() => []));
+  setUpExplorerMenu();
   // Tools docked back from pop-outs while this window was closed.
   for (const spec of await call('app:takeAdopted').catch(() => [])) wm.open(spec.app, { state: spec.state || {} }).catch(() => {});
 

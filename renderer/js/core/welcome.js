@@ -22,9 +22,9 @@ export function chooseTheme() {
     }
     arrowNav(grid, '.wl-tile');
     const box = h('div.wl', h('div.wl-box',
-      h('div.wl-head', h('b', 'Welcome to Elysius', h('small', 'IDE')), h('span', 'Pick a look. You can change it any time in Settings.')),
+      h('div.wl-head', h('b', 'Welcome to Elysius', h('small', 'IDE')), h('span', 'Pick a theme. You can change it in Settings.')),
       grid,
-      h('div.wl-foot', h('span.wl-keys', '← → ↑ ↓ preview · Enter choose'), h('button.btn.primary', { on: { click: () => done(picked) } }, 'Continue'))));
+      h('div.wl-foot', h('span.wl-keys', 'Arrows to preview, Enter to choose'), h('button.btn.primary', { on: { click: () => done(picked) } }, 'Continue'))));
     function done(k) {
       setSetting('theme', k);
       if (THEMES[k].style === 'minimal') { setSetting('grid', false); setSetting('scanlines', false); }

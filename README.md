@@ -16,7 +16,9 @@ npm run test:backend   # exercise every backend service against your real OS (pl
 npm run test:agents    # agent sandboxes, tools, CLI parsers and a full team run with a scripted model (offline)
 npm run test:debug     # Python/C/C++/Rust/Go/C# debugging against the tools installed (skips the missing ones)
 npm run test:p2p       # internet collaboration: join with only the code (needs internet)
-npm run test:tailscale # live sessions over Tailscale (join with only the code; offline, no second machine needed)
+npm run test:tailscale # live sessions over an installed Tailscale (offline, no second machine needed)
+npm run test:funnel    # live sessions through the built-in Tailscale, with a stand-in helper
+npm run build:tsnet    # build the Tailscale helper into main/bin (needs Go from go.dev/dl)
 npm run dist     # build installers with electron-builder (fetched on demand via npx)
 ```
 
@@ -31,10 +33,10 @@ For the intended look, install a programming font such as **JetBrains Mono**, Fi
 | Action | How |
 |---|---|
 | Move / raise | drag the title bar · click anywhere in a window |
-| Pan the desktop | the desktop is an endless 2D canvas: drag empty space (or middle-drag, or scroll; Shift+scroll goes sideways) to move around it. Each workspace remembers where you were |
+| Pan the desktop | the desktop is an endless 2D canvas: hold the right mouse button on empty space and drag (or middle-drag, or scroll; Shift+scroll goes sideways) to move around it. Each workspace remembers where you were |
 | Carry a window far away | hold **Alt** while dragging it against a screen edge and the canvas scrolls along |
 | Move between windows | **Ctrl+Shift+A / D** jump to the nearest window on the left / right, **Ctrl+Shift+W / S** above / below (wrapping around at the end). The view pans so the window is fully visible. These work wherever the keyboard is, including inside web apps and desktop programs running in Elysius IDE (Ctrl+Shift+S stays *Save as* in the editor) |
-| Free look | **Ctrl+Shift+F** takes the focus off every window. Windows stuck to the screen edges (snapped or maximized) become ordinary windows on the plane, and desktop programs hide while you look around. Then drag anywhere to move around the plane and use the **mouse wheel to zoom** (down to 10%; over windows too) to see everything. Click a window to zoom back into it, or press Esc / Ctrl+Shift+F to return to 100% |
+| Free look | **Ctrl+Shift+F** takes the focus off every window. Windows stuck to the screen edges (snapped or maximized) become ordinary windows on the plane, and desktop programs hide while you look around. Then right-drag anywhere to move around the plane and use the **mouse wheel to zoom** (down to 10%; over windows too) to see everything. Click a window to zoom back into it, or press Esc / Ctrl+Shift+F to return to 100% |
 | Find your way back | **Ctrl+Alt+Home** returns to the start · **Ctrl+Alt+Shift+arrows** pan by a screen · focusing a window from the taskbar or Ctrl+Tab brings it into view. Snapped and maximized windows stay pinned to the screen. Turn the canvas off in Settings |
 | Resize | drag any edge or corner (live size readout) |
 | Snap | drag to an edge (half), a corner (quarter) or the top (maximize). Hold **Alt** to disable snapping and magnets |
@@ -129,13 +131,13 @@ Subscriptions have no public API, so Elysius IDE drives each vendor's own comman
 
 ## Web apps
 
-Open **Web App** from the dock (the window-with-play-button icon), the desktop right-click menu, or the palette (`Web app: YouTube`, `Web app: Spotify`…). Pick a tile or type a URL. Shift+click a tile to open it in a new window next to the current one. The **Code + video** preset puts an editor and a web app side by side.
+Open **Web App** from the dock (the window-with-play-button icon), the desktop right-click menu, or the palette (`Web app: YouTube`, `Web app: Spotify`…). Pick a site or type an address. The start page lists your own sites first, then common ones, plus a field for a local server port. Shift+click opens a site in a new window. The **Code + video** preset puts an editor and a web app side by side.
 
 Each web app is an isolated browser view: its own persistent session (separate from the IDE), no access to Node or your files, sandboxed, and only http(s) pages. Camera, microphone, location and notifications are refused. Elysius IDE shortcuts (Ctrl+Tab, Ctrl+W, Ctrl+Shift+P, Ctrl+Alt+…) keep working while a web app has focus. Audio keeps playing when the window is minimized, on another workspace or scrolled off the canvas; the taskbar shows ♪ while it plays.
 
 ## Open with Elysius IDE
 
-**Settings → Windows Explorer → ADD TO EXPLORER** (or the palette: *Add “Open with Elysius IDE”…*) puts **Open with Elysius IDE** on the right-click menu of every file, every folder and the empty background of a folder. It is stored for your Windows user only (HKEY_CURRENT_USER, no administrator rights) and **REMOVE** takes it out again. If Elysius IDE moves (for example from the development folder to an installed copy), the setting shows **UPDATE**.
+On first launch Elysius IDE asks whether to add **Open with Elysius IDE** to Explorer. You can also do it later in **Settings → Windows Explorer** (or the palette: *Add “Open with Elysius IDE”…*). It goes on the right-click menu of files, folders and folder backgrounds, and into the **Open with** list for common source and text files. On Windows 11 the menu entry is under **Show more options**. It is stored for your Windows user only (no administrator rights), and **Remove** takes it out again. Each person who uses the app adds it on their own computer. If Elysius IDE moves, it repairs the entry the next time it starts.
 
 What happens to what you open:
 
@@ -167,7 +169,8 @@ How it works:
 - **Sync:** operational transformation (`renderer/js/shared/ot.js`, the same family of algorithm as Google Docs). The host orders all edits, so everyone converges to identical text even when typing in the same spot at the same time.
 - **Connection:** peer-to-peer over the internet using [Hyperswarm](https://github.com/holepunchto/hyperswarm). The code is turned (scrypt, separate salt) into an anonymous 32-byte topic. The host announces that topic on the public Hyperswarm DHT and guests look it up. The DHT then punches a hole through both routers, so the computers connect directly with no server in between. The DHT's public bootstrap nodes only help peers find each other; they never see the code, the key or your files. On the same network, a direct TCP connection (port 7457) is tried in parallel and whichever connects first wins. When a direct link isn't possible, Elysius IDE falls back to the **relay** (below). Announcing usually takes a few seconds, sometimes up to ~20.
 - **Encryption:** the session code is never sent. Both sides derive an AES-256-GCM key from it with scrypt, so all traffic, including your code, is encrypted and authenticated. A connection with the wrong code can't read or send anything; it's rejected and logged to the event stream, and an address is locked out for a minute after 5 failed attempts. Each new session gets a fresh 80-bit code.
-- **Tailscale:** the reliable way across any network, including mobile data and strict office Wi-Fi. Install [Tailscale](https://tailscale.com/download) on both computers and sign them into the same tailnet (or share the host machine with your collaborator). The host is then reachable at its Tailscale address, and a guest joins with **just the code**: Elysius IDE asks Tailscale which of your computers are online and finds the one running that session (port 7457, or any port that answers discovery). The invite also contains the Tailscale address. On Windows the host may need **ALLOW THROUGH FIREWALL** once. Elysius IDE uses no relay server of its own.
+- **Built-in Tailscale (nothing to install):** Elysius IDE includes a small Tailscale helper. The **host** signs in once (free Tailscale account) with **SIGN IN WITH TAILSCALE** in the Live Session window and, the first time, switches on **Funnel** for the account (the window gives the link). The session then gets a public `elysius-<pc>.<tailnet>.ts.net` address. **Guests install nothing and need no account:** they paste the invite and click JOIN. Traffic travels through Tailscale's Funnel servers over TLS and is also encrypted with the session code, so only people with the code can join. Joining with the code alone (without the invite's link) works over peer-to-peer or an installed Tailscale.
+- **Installed Tailscale (optional):** if Tailscale is installed on both computers and they share a tailnet, a guest finds the host with just the code.
 - **Ending:** if the host ends the session, guests keep their open shared files as local copies they can *Save As*.
 
 ## Tools
@@ -246,4 +249,4 @@ Adding a tool means writing one file in `renderer/js/apps/` and registering it i
 
 **Security model.** The renderer runs with `contextIsolation`, `sandbox: true` and `nodeIntegration: false`. It is served only from the `app://` scheme, with path-traversal checks, a strict CSP (no remote scripts, no eval), navigation blocked and new windows denied. IPC handlers accept calls only from Elysius IDE's own origin and validate their inputs. Git refs and SSH hosts/users are validated against option injection. Commands use `execFile` without a shell; the exception is user-authored build tasks, which run in a shell just as they would in a terminal. Process signals refuse Elysius IDE itself and PID ≤ 1. Port probes are limited to loopback. Deletes go to the system trash. Database passwords and API auth values are never persisted.
 
-**Performance.** All monitors share pollers, so one backend sample serves every window. Polling pauses for hidden or minimised windows and background workspaces. Backend snapshots are cached and de-duplicated. On Linux the file watcher skips `node_modules`, `.git` and build output. Terminal output is batched, and Monaco models are shared and reference-counted.
+**Performance.** Drawing uses the graphics card (turn it off under **Settings → Graphics**; it also switches itself off after repeated GPU crashes). Crashes are written to `crash.log` in the data folder. All monitors share pollers, so one backend sample serves every window. Polling pauses for hidden or minimised windows and background workspaces. Backend snapshots are cached and de-duplicated. On Linux the file watcher skips `node_modules`, `.git` and build output. Terminal output is batched, and Monaco models are shared and reference-counted.

@@ -15,14 +15,14 @@ export default {
     const canvas = h('canvas.arch-canvas');
     const tip = h('div.arch-tip');
     const qInp = h('input.inp', { placeholder: 'highlight files…', style: { width: '180px' } });
-    const extBtn = h('button.btn' + (externals ? '.on' : ''), { on: { click: () => { externals = !externals; extBtn.classList.toggle('on', externals); load(); win.save(); } } }, 'PACKAGES');
-    const lblBtn = h('button.btn' + (labels ? '.on' : ''), { on: { click: () => { labels = !labels; lblBtn.classList.toggle('on', labels); kick(0.05); win.save(); } } }, 'LABELS');
-    const cluBtn = h('button.btn' + (cluster ? '.on' : ''), { on: { click: () => { cluster = !cluster; cluBtn.classList.toggle('on', cluster); kick(0.8); win.save(); } } }, 'CLUSTER BY DIR');
+    const extBtn = h('button.btn' + (externals ? '.on' : ''), { on: { click: () => { externals = !externals; extBtn.classList.toggle('on', externals); load(); win.save(); } } }, 'Packages');
+    const lblBtn = h('button.btn' + (labels ? '.on' : ''), { on: { click: () => { labels = !labels; lblBtn.classList.toggle('on', labels); kick(0.05); win.save(); } } }, 'Labels');
+    const cluBtn = h('button.btn' + (cluster ? '.on' : ''), { on: { click: () => { cluster = !cluster; cluBtn.classList.toggle('on', cluster); kick(0.8); win.save(); } } }, 'Group by folder');
     const stats = h('span.c-dim');
     const legend = h('div.arch-legend');
     const cyclesEl = h('div.arch-cycles.scroll');
     const stage = h('div.arch-stage.fill', canvas, tip, legend);
-    win.body.append(h('div.toolbar', qInp, extBtn, lblBtn, cluBtn, h('button.btn.ghost', { on: { click: () => fitView() } }, 'FIT'), h('button.btn.ghost', { on: { click: () => load() } }, 'RESCAN'), h('span.sp'), stats), h('div.split-h.fill', stage, cyclesEl));
+    win.body.append(h('div.toolbar', qInp, extBtn, lblBtn, cluBtn, h('button.btn.ghost', { on: { click: () => fitView() } }, 'Fit'), h('button.btn.ghost', { on: { click: () => load() } }, 'Rescan'), h('span.sp'), stats), h('div.split-h.fill', stage, cyclesEl));
 
     const palette = () => [cssVar('--accent'), cssVar('--cyan'), cssVar('--amber'), cssVar('--violet'), cssVar('--red'), '#5aa8ff', '#ff8fd0', '#9dff6b', '#ffd36b', '#6bffe0'];
     let dirColor = new Map();

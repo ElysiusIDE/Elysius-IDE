@@ -1,4 +1,4 @@
-/* Elysius IDE — base layer: tokens, chrome, controls. Theme tokens are overwritten at runtime. */
+/* Elysius IDE, base layer: tokens, chrome, controls. Theme tokens are overwritten at runtime. */
 :root {
   --bg: #050807; --bg1: #08100c; --bg2: #0b1510; --bg3: #102019; --bg-hi: #13291e;
   --line: #10261a; --line2: #1b4630; --line3: #2a6b49;
@@ -95,13 +95,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ───────── desktop ───────── */
 #desktop { position: relative; overflow: hidden; min-width: 0; min-height: 0; }
 #wallpaper { position: absolute; inset: 0; pointer-events: none; }
-body.grid-on #wallpaper {
-  background-image:
-    radial-gradient(ellipse at 50% 40%, rgba(var(--accent-rgb), .045), transparent 65%),
-    linear-gradient(rgba(var(--accent-rgb), .035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(var(--accent-rgb), .035) 1px, transparent 1px);
-  background-size: 100% 100%, 32px 32px, 32px 32px;
+/* The grid is its own layer, 3 pitches larger than the desktop, moved with translate (GPU) while panning. */
+#grid { position: absolute; left: 0; top: 0; width: calc(100% + 128px); height: calc(100% + 128px); pointer-events: none; display: none; will-change: translate; }
+body.grid-on #grid {
+  display: block;
+  background-image: linear-gradient(rgba(var(--accent-rgb), .035) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--accent-rgb), .035) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
+body.grid-on #wallpaper { background-image: radial-gradient(ellipse at 50% 40%, rgba(var(--accent-rgb), .045), transparent 65%); }
 #wallpaper .sig { position: absolute; right: 22px; bottom: 16px; text-align: right; color: var(--mute); font-size: var(--fs-xs); line-height: 1.6; letter-spacing: .1em; }
 #wallpaper .sig b { display: block; color: rgba(var(--accent-rgb), .22); font-size: 34px; letter-spacing: .5em; font-weight: 800; margin-bottom: 4px; }
 #wallpaper .hint { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); color: var(--mute); text-align: center; line-height: 2; }
@@ -260,7 +261,7 @@ table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: 
 
 /* ── minimal themes: an ordinary, calm editor look ── */
 body.theme-minimal { --font-ui: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Inter", "Helvetica Neue", Arial, sans-serif; font-family: var(--font-ui); }
-body.theme-minimal :is(.hdr, .btn, .pill, .tabs > .tab, #topbar .menu > button, .pw-title .pw-name, .modal h3, .toast b, .ctx .lbl, .empty b, #taskbar .start, .wa-hero b, .or-lbl, .ag-who, .sm-head b) { text-transform: lowercase; letter-spacing: .01em; }
+body.theme-minimal :is(.hdr, .btn, .pill, .tabs > .tab, #topbar .menu > button, .pw-title .pw-name, .modal h3, .toast b, .ctx .lbl, .empty b, #taskbar .start, .or-lbl, .ag-who, .sm-head b) { text-transform: none; letter-spacing: normal; }
 body.theme-minimal .hdr::before { content: none; }
 body.theme-minimal .hdr { font-weight: 600; color: var(--dim); }
 body.theme-minimal .pw { border-radius: 10px; border-color: var(--line2); box-shadow: 0 10px 30px rgba(0,0,0,.18), 0 1px 3px rgba(0,0,0,.12); }
@@ -276,3 +277,6 @@ body.theme-minimal #wallpaper .sig b { opacity: .5; letter-spacing: .1em; }
 body.theme-light .pw { box-shadow: 0 8px 24px rgba(15,23,42,.12), 0 1px 2px rgba(15,23,42,.08); }
 body.theme-light .scrim { background: rgba(15,23,42,.25); }
 body.theme-light .modal, body.theme-light .ctx, body.theme-light .palette { box-shadow: 0 18px 50px rgba(15,23,42,.2); }
+
+/* neon themes keep capital labels */
+body:not(.theme-minimal) :is(.btn, .tabs > .tab, #topbar .menu > button, .toast b, #taskbar .start, .empty b) { text-transform: uppercase; }

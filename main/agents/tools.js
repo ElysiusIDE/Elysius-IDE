@@ -112,7 +112,7 @@ async function searchFiles(root, base, pattern, glob) {
 
 /**
  * Execute one tool call. ctx: { root, commands: 'off'|'ask'|'on', approve(command) -> Promise<bool>, signal, readOnly }
- * Returns { ok, content, touched? } — never throws.
+ * Returns { ok, content, touched? }, never throws.
  */
 async function execute(name, input, ctx) {
   const def = DEFS.find((d) => d.name === name);
@@ -153,8 +153,8 @@ async function execute(name, input, ctx) {
         const text = await fsp.readFile(f, 'utf8');
         const n = text.split(input.old_string).length - 1;
         if (!input.old_string) return { ok: false, content: 'old_string must not be empty (use write_file to create files)' };
-        if (n === 0) return { ok: false, content: 'old_string not found in file — read the file and copy the text exactly' };
-        if (n > 1 && !input.replace_all) return { ok: false, content: `old_string matches ${n} times — add surrounding context or set replace_all` };
+        if (n === 0) return { ok: false, content: 'old_string not found in file. Read the file and copy the text exactly' };
+        if (n > 1 && !input.replace_all) return { ok: false, content: `old_string matches ${n} times. Add surrounding context or set replace_all` };
         const next = input.replace_all ? text.split(input.old_string).join(input.new_string) : text.replace(input.old_string, () => input.new_string);
         await fsp.writeFile(f, next, 'utf8');
         return { ok: true, content: `edited ${input.path} (${input.replace_all ? n : 1} replacement${n > 1 && input.replace_all ? 's' : ''})`, touched: input.path };

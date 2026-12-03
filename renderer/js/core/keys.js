@@ -48,13 +48,13 @@ export function reopenClosed() {
 // ───────── the cheat sheet (F1) ─────────
 export const GROUPS = [
   ['Everyday', 'the usual keys, as in most apps', [
-    ['F1', 'this list of shortcuts'], ['Ctrl+Shift+P', 'command palette — find any command by typing'], ['Ctrl+P', 'go to a file'],
+    ['F1', 'this list of shortcuts'], ['Ctrl+Shift+P', 'search all commands'], ['Ctrl+P', 'go to a file'],
     ['Ctrl+N', 'new file'], ['Ctrl+S', 'save'], ['Ctrl+O', 'open a folder'], ['Ctrl+,', 'settings'],
     ['F10  or  Alt', 'menu bar (then ← → ↑ ↓, Enter)'], ['Shift+F10', 'menu of the current window'], ['F11', 'full screen']
   ]],
   ['Open a tool', 'Alt + the first letter of its name · add Shift for a new window', null],
   ['Move between windows', 'Ctrl+Shift + a key', [
-    ['Ctrl+Shift+A / D', 'window on the left / right'], ['Ctrl+Shift+W / S', 'window above / below'], ['Ctrl+Shift+F', 'free look: drag the plane, wheel zooms'],
+    ['Ctrl+Shift+A / D', 'window on the left / right'], ['Ctrl+Shift+W / S', 'window above / below'], ['Ctrl+Shift+F', 'free look: right-drag to move, wheel zooms'],
     ['Ctrl+Shift+T', 'reopen the last closed window'], ['Ctrl+Shift+N', 'new window like this one'],
     ['Ctrl+Tab', 'switch window (hold Ctrl)'], ['Ctrl+1 … 9', 'window 1 … 9 (numbers on the taskbar)'], ['Ctrl+W', 'close window']
   ]],

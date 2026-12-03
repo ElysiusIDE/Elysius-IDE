@@ -15,7 +15,7 @@ export default {
     const args = h('input.inp', { value: state.args || '', placeholder: 'args', style: { width: '120px' }, spellcheck: false });
     const stopEntry = h('input', { type: 'checkbox', checked: !!state.stopOnEntry });
     const B = (name, title, fn) => h('button.btn.icon', { title, html: icon(name), on: { click: fn } });
-    const startBtn = h('button.btn.primary', { on: { click: () => (session ? (paused ? act('resume') : null) : start()) }, html: icon('play') + 'START' });
+    const startBtn = h('button.btn.primary', { on: { click: () => (session ? (paused ? act('resume') : null) : start()) }, html: icon('play') + 'Start' });
     const ctl = {
       pause: B('pause', 'Pause', () => act('pause')),
       over: B('stepover', 'Step over (F10)', () => act('stepOver')),
@@ -30,7 +30,7 @@ export default {
     win.body.append(
       h('div.toolbar', program, h('button.btn.ghost', { title: 'Use active editor file', on: { click: useActive } }, '⌖'), args),
       h('div.toolbar', startBtn, ctl.pause, ctl.over, ctl.into, ctl.out, ctl.stop, h('label.chk', stopEntry, 'stop on entry'), h('span.sp'), status),
-      h('div.dbg-panes.fill.scroll', pane('CALL STACK', stack), pane('VARIABLES', vars), pane('BREAKPOINTS', bpList, h('button.btn.ghost', { on: { click: clearBreakpoints } }, 'clear all')), pane('CONSOLE', out, null)),
+      h('div.dbg-panes.fill.scroll', pane('Call stack', stack), pane('Variables', vars), pane('Breakpoints', bpList, h('button.btn.ghost', { on: { click: clearBreakpoints } }, 'clear all')), pane('Console', out, null)),
       h('div.toolbar', evalInp)
     );
 
@@ -42,7 +42,7 @@ export default {
     }
     function setUi() {
       const live = !!session;
-      startBtn.innerHTML = icon('play') + (live ? (paused ? 'CONTINUE' : 'RUNNING') : 'START');
+      startBtn.innerHTML = icon('play') + (live ? (paused ? 'Continue' : 'Running') : 'Start');
       startBtn.disabled = live && !paused;
       ctl.pause.disabled = !live || !!paused;
       ctl.over.disabled = ctl.into.disabled = ctl.out.disabled = !paused;
@@ -142,7 +142,7 @@ export default {
         out.scrollTop = out.scrollHeight;
       } catch (er) { log(er.message, 'c-red'); }
     });
-    // F5 continue/pause, F10 step over, F11 step in, Shift+F11 step out — global while a session is live.
+    // F5 continue/pause, F10 step over, F11 step in, Shift+F11 step out, global while a session is live.
     // Starting (F5 / Ctrl+F5), stop (Shift+F5) and restart are handled by core/run.js.
     const keys = (e) => {
       if (!session || e.ctrlKey || e.metaKey) return;

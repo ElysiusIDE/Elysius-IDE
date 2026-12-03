@@ -1,7 +1,7 @@
 'use strict';
 // SSH connection profiles. Sessions run the system OpenSSH client inside a real PTY, so
 // keys, agents, known_hosts, ProxyJump and ~/.ssh/config all behave exactly as in a shell.
-// Passwords are never stored — OpenSSH prompts for them inside the terminal.
+// Passwords are never stored, OpenSSH prompts for them inside the terminal.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

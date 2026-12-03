@@ -38,7 +38,7 @@ export function syncWorkspace({ announce = false } = {}) {
     if (!sp.folder) { if (project.root) { sp.folder = project.root; save(); } }
     else if (sp.folder !== project.root) {
       if (!(await call('fs:exists', sp.folder).catch(() => false))) {
-        toast(`The folder of "${sp.name}" is missing:\n${sp.folder}\nRight-click its number in the top bar to choose another.`, 'warn', 'WORKSPACE');
+        toast(`The folder of "${sp.name}" is missing:\n${sp.folder}\nRight-click its number in the top bar to choose another.`, 'warn', 'Workspace');
       } else {
         applying = true;
         try { await openProject(sp.folder, { silent: true }); } finally { applying = false; }
@@ -46,7 +46,7 @@ export function syncWorkspace({ announce = false } = {}) {
     }
     changed();
     if (announce && i === wm.active) toast(sp.folder ? `${sp.name}  ·  ${sp.folder}` : sp.name, 'info', `WORKSPACE ${i + 1}`, 1800);
-  }).catch((e) => fail(e, 'WORKSPACE'));
+  }).catch((e) => fail(e, 'Workspace'));
   return queue;
 }
 
@@ -75,14 +75,14 @@ async function pickFolder(title, fallback) {
 
 /** Ask for a name and a folder (new or existing), add the workspace and switch to it. Returns its index or null. */
 export async function newWorkspace() {
-  if (spaces.length >= wm.maxWorkspaces()) { toast(`You can have up to ${wm.maxWorkspaces()} workspaces. Delete one first (right-click its number).`, 'warn', 'WORKSPACE'); return null; }
+  if (spaces.length >= wm.maxWorkspaces()) { toast(`You can have up to ${wm.maxWorkspaces()} workspaces. Delete one first (right-click its number).`, 'warn', 'Workspace'); return null; }
   const typed = await prompt('New workspace', defaultName(spaces.length), { label: 'Name it, e.g. "School", "Website" or "Game". It gets its own folder for its files.' });
   if (typed === null) return null;
   const name = typed.trim().slice(0, 40) || defaultName(spaces.length);
   const base = join(project.home, 'Elysius IDE Workspaces');
   const fresh = join(base, safeFolderName(name));
   const how = await choice(`Folder for "${name}"`, `CREATE NEW FOLDER makes:\n${fresh}\n\nOr use a folder you already have.`, [
-    { label: 'CANCEL', value: null }, { label: 'USE EXISTING FOLDER', value: 'pick' }, { label: 'CREATE NEW FOLDER', value: 'new', cls: 'primary' }
+    { label: 'Cancel', value: null }, { label: 'Use a folder', value: 'pick' }, { label: 'Create folder', value: 'new', cls: 'primary' }
   ]);
   if (!how) return null;
   let folder = fresh;
@@ -90,7 +90,7 @@ export async function newWorkspace() {
     if (how === 'pick') { folder = await pickFolder(`Folder for "${name}"`); if (!folder) return null; folder = folder.trim(); }
     else await call('fs:mkdir', fresh);
     folder = (await call('fs:stat', folder)).path;
-  } catch (e) { fail(e, 'WORKSPACE'); return null; }
+  } catch (e) { fail(e, 'Workspace'); return null; }
   spaces.push({ name, folder });
   wm.setWorkspaceCount(spaces.length);
   save(); changed();
@@ -111,14 +111,14 @@ export async function setWorkspaceFolder(i) {
   const sp = spaces[i]; if (!sp) return;
   const dir = await pickFolder(`Folder for "${sp.name}"`, sp.folder);
   if (!dir) return;
-  try { sp.folder = (await call('fs:stat', dir.trim())).path; } catch (e) { fail(e, 'WORKSPACE'); return; }
+  try { sp.folder = (await call('fs:stat', dir.trim())).path; } catch (e) { fail(e, 'Workspace'); return; }
   save(); changed();
   if (i === wm.active) await syncWorkspace({ announce: true });
 }
 
 export async function deleteWorkspace(i) {
   const sp = spaces[i]; if (!sp) return;
-  if (spaces.length <= 1) { toast('The last workspace can\'t be deleted', 'warn', 'WORKSPACE'); return; }
+  if (spaces.length <= 1) { toast('The last workspace can\'t be deleted', 'warn', 'Workspace'); return; }
   const n = wm.windows.filter((w) => w.ws === i).length;
   if (!(await confirm('Delete workspace', `Delete "${sp.name}"?${n ? ` Its ${n} window${n > 1 ? 's' : ''} will close.` : ''}\n\n${sp.folder ? `The folder and its files stay on disk:\n${basename(sp.folder)}  (${sp.folder})` : 'No files are deleted.'}`, { danger: true, ok: 'DELETE' }))) return;
   if (!(await wm.removeWorkspace(i))) return;

@@ -262,7 +262,7 @@ class DapSession {
     }));
     this.frames = frames;
     const reason = { breakpoint: 'breakpoint', step: 'step', exception: 'exception', pause: 'pause', entry: 'entry', 'function breakpoint': 'breakpoint' }[b.reason] || b.reason || 'pause';
-    this.emit('debug:paused', { reason: reason + (b.text ? `: ${b.text}` : '') + (b.description && b.reason === 'exception' ? ` — ${b.description}` : ''), frames, hit: [] });
+    this.emit('debug:paused', { reason: reason + (b.text ? `: ${b.text}` : '') + (b.description && b.reason === 'exception' ? `, ${b.description}` : ''), frames, hit: [] });
   }
 
   async setBreakpoints(file, lines) {

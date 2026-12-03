@@ -44,7 +44,7 @@ export default {
       if (label === null) {
         const name = h('input.inp', { value: a.name, placeholder: 'name', spellcheck: false, style: { width: '96px' } });
         name.addEventListener('input', () => { a.name = name.value; win.save(); });
-        const role = h('input.inp', { value: a.role || '', placeholder: 'specialty (optional) — e.g. frontend, tests, docs', spellcheck: false, style: { flex: 1, minWidth: '120px' } });
+        const role = h('input.inp', { value: a.role || '', placeholder: 'specialty (optional): frontend, tests, docs', spellcheck: false, style: { flex: 1, minWidth: '120px' } });
         role.addEventListener('input', () => { a.role = role.value; win.save(); });
         cells.unshift(name); cells.push(role, h('button.btn.ghost.icon', { title: 'Remove worker', on: { click: onRemove } }, '✗'));
       } else cells.unshift(h('span.or-lbl', label));
@@ -69,18 +69,17 @@ export default {
       const accounts = accountsPanel();
       accounts.hidden = true;
       root.append(h('div.or-setup.scroll',
-        h('div.hdr', 'GOAL'), goal,
-        h('div.hdr', 'ORCHESTRATOR', h('span.c-mute', { style: { letterSpacing: 0, textTransform: 'none' } }, '— plans, reviews and merges')), agentRow(cfg.orchestrator, 'lead'),
-        h('div.hdr', 'WORKERS', h('span.sp'), h('button.btn.ghost', { on: { click: () => { cfg.workers.push({ name: `worker-${cfg.workers.length + 1}`, provider: cfg.orchestrator.provider, model: '', role: '' }); drawWorkers(); win.save(); } } }, '+ add worker')), workers,
+        h('div.hdr', 'Goal'), goal,
+        h('div.hdr', 'Lead', h('span.c-mute', { style: { letterSpacing: 0, textTransform: 'none' } }, 'plans and reviews')), agentRow(cfg.orchestrator, 'lead'),
+        h('div.hdr', 'Workers', h('span.sp'), h('button.btn.ghost', { on: { click: () => { cfg.workers.push({ name: `worker-${cfg.workers.length + 1}`, provider: cfg.orchestrator.provider, model: '', role: '' }); drawWorkers(); win.save(); } } }, '+ add worker')), workers,
         h('div.hdr', 'OPTIONS'),
         h('div.or-opts', rounds, mode, cmds, h('label.chk', { title: 'Skip the plan approval step' }, autoA, 'start without asking me to approve the plan')),
-        h('div.ag-note', 'Each task runs in its own git worktree and branch (elysius/orch-…), started from a snapshot of your project including uncommitted work. Your checkout is not touched until you accept the result.'),
-        h('div.or-start', h('button.btn.ghost', { on: { click: () => { accounts.hidden = !accounts.hidden; } } }, 'accounts…'), h('span.sp'), h('span.c-dim', project.root ? `project: ${project.name}` : 'no project open'), h('button.btn.primary', { on: { click: start } }, '▶ START TEAM')),
+                h('div.or-start', h('button.btn.ghost', { on: { click: () => { accounts.hidden = !accounts.hidden; } } }, 'accounts…'), h('span.sp'), h('span.c-dim', project.root ? `project: ${project.name}` : 'no project open'), h('button.btn.primary', { on: { click: start } }, 'Start')),
         accounts));
       // Runs keep going when their window closes: offer to reattach.
       call('orch:list').then((list) => {
         if (!list.length || !root.firstChild) return;
-        const box = h('div.or-resume', h('div.hdr', 'RUNS IN THIS SESSION'));
+        const box = h('div.or-resume', h('div.hdr', 'Earlier runs'));
         for (const r of list.slice().reverse()) {
           const [label, cls] = PHASE[r.phase] || [r.phase, 'c-dim'];
           box.append(h('div.or-agent', h('span.pill.' + cls, label), h('span.or-ttitle', { title: r.goal }, r.goal), h('button.btn', { on: { click: () => { run = r; logs = new Map(); selTask = null; renderRun(); win.save(); } } }, 'open')));
@@ -113,7 +112,7 @@ export default {
       const board = h('div.or-board.scroll');
       const planBox = h('div.or-plan.scroll');
       const log = transcript({ compact: true });
-      const logHead = h('div.hdr', h('span.or-logtitle', 'ACTIVITY'), h('span.sp'));
+      const logHead = h('div.hdr', h('span.or-logtitle', 'Activity'), h('span.sp'));
       const taskDiffBtn = h('button.btn.ghost', { on: { click: showTaskDiff } }, 'view task diff');
       logHead.append(taskDiffBtn);
       const diffBox = h('div.diff.scroll.or-taskdiff'); diffBox.hidden = true;
@@ -138,7 +137,7 @@ export default {
       els.log.clear();
       const list = logs.get(selTask || 'all') || [];
       els.log.restore(list);
-      els.logHead.querySelector('.or-logtitle').textContent = selTask ? `TASK ${selTask}` : 'ACTIVITY — ALL';
+      els.logHead.querySelector('.or-logtitle').textContent = selTask ? `TASK ${selTask}` : 'Activity';
       els.taskDiffBtn.hidden = !selTask;
       els.diffBox.hidden = true; els.log.el.hidden = false;
     }
@@ -162,7 +161,7 @@ export default {
       // actions
       els.actions.innerHTML = '';
       const active = ['starting', 'planning', 'plan', 'running'].includes(r.phase);
-      if (active) els.actions.append(h('button.btn.danger', { on: { click: cancel } }, '■ CANCEL'));
+      if (active) els.actions.append(h('button.btn.danger', { on: { click: cancel } }, 'Cancel'));
       if (!active) els.actions.append(h('button.btn', { title: 'Delete the run\'s worktrees and branches', on: { click: discard } }, r.phase === 'done' ? 'clean up' : 'discard run'), h('button.btn.primary', { on: { click: newRun } }, 'NEW RUN'));
       // plan
       els.planBox.hidden = r.phase !== 'plan';
@@ -177,13 +176,13 @@ export default {
       const showChanges = (r.phase === 'final' || r.phase === 'done') && r.files.length;
       els.changes.hidden = !showChanges;
       if (showChanges) els.changes.setFiles(r.files);
-      if (r.phase === 'final' && prevPhase !== 'final' && !full) toast(`${r.files.length} file(s) ready for review`, 'info', 'AGENT TEAM FINISHED');
-      if (r.phase === 'failed' && prevPhase !== 'failed' && !full) toast(r.error || 'run failed', 'error', 'AGENT TEAM');
+      if (r.phase === 'final' && prevPhase !== 'final' && !full) toast(`${r.files.length} file(s) ready for review`, 'info', 'Team finished');
+      if (r.phase === 'failed' && prevPhase !== 'failed' && !full) toast(r.error || 'run failed', 'error', 'Agent team');
     }
     function renderPlan(r) {
       const p = JSON.parse(JSON.stringify(r.plan));
       els.planBox.innerHTML = '';
-      els.planBox.append(h('div.hdr', 'PLAN — REVIEW AND EDIT, THEN APPROVE'), h('div.or-plansum', p.summary || ''));
+      els.planBox.append(h('div.hdr', 'Plan'), h('div.or-plansum', p.summary || ''));
       p.tasks.forEach((t) => {
         const title = h('input.inp', { value: t.title, spellcheck: false, style: { flex: 1 } });
         title.addEventListener('input', () => { t.title = title.value; });
@@ -195,11 +194,11 @@ export default {
         const card = h('div.or-pcard', h('div.or-prow', h('b.c-acc', t.id), title, worker, rm), ins, t.dependsOn.length ? h('small.c-dim', `after: ${t.dependsOn.join(', ')}`) : null);
         els.planBox.append(card);
       });
-      els.planBox.append(h('div.or-start', h('span.sp'), h('button.btn.primary', { on: { click: async () => { if (!p.tasks.length) return toast('The plan has no tasks', 'warn'); try { update(await call('orch:approve', run.id, p)); } catch (e) { fail(e); } } } }, '✓ APPROVE & RUN')));
+      els.planBox.append(h('div.or-start', h('span.sp'), h('button.btn.primary', { on: { click: async () => { if (!p.tasks.length) return toast('The plan has no tasks', 'warn'); try { update(await call('orch:approve', run.id, p)); } catch (e) { fail(e); } } } }, 'Approve and run')));
     }
     function renderBoard(r) {
       els.board.innerHTML = '';
-      els.board.append(h('div.hdr', 'TASKS', h('span.sp'), h('button.btn.ghost' + (!selTask ? '.on' : ''), { on: { click: () => { selTask = null; renderBoard(run); replayLog(); } } }, 'all activity')));
+      els.board.append(h('div.hdr', 'Tasks', h('span.sp'), h('button.btn.ghost' + (!selTask ? '.on' : ''), { on: { click: () => { selTask = null; renderBoard(run); replayLog(); } } }, 'all activity')));
       for (const t of r.tasks) {
         const w = r.workers.find((x) => x.name === t.worker);
         const card = h('div.or-task' + (selTask === t.id ? '.sel' : ''),
@@ -211,7 +210,7 @@ export default {
         els.board.append(card);
       }
     }
-    async function cancel() { if (run && await confirm('Cancel run', 'Stop every agent in this run?', { danger: true, ok: 'STOP' })) call('orch:cancel', run.id).catch(fail); }
+    async function cancel() { if (run && await confirm('Cancel run', 'Stop every agent in this run?', { danger: true, ok: 'Stop' })) call('orch:cancel', run.id).catch(fail); }
     async function discard() {
       if (run && run.phase === 'final' && !(await confirm('Discard run', 'The changes have not been applied. Discard them and delete the run\'s branches?', { danger: true, ok: 'DISCARD' }))) return;
       if (run) await call('orch:discard', run.id).catch(fail);
@@ -228,8 +227,8 @@ export default {
       const task = run.tasks.find((t) => t.id === taskId);
       // Workers' edits show live, in a window next to this one.
       if (ev.kind === 'file') { liveFor(`orch-${run.id}`, 'Agent Team', win).then((l) => l && l.file(ev.root, ev.rel, ev.exists)).catch(() => {}); return; }
-      if (liveOpen(`orch-${run.id}`)) liveFor(`orch-${run.id}`, 'Agent Team', win).then((l) => l && l.log({ ...ev, who: ev.who || (taskId ? taskId.toUpperCase() : 'ORCHESTRATOR') })).catch(() => {});
-      const tagged = { ...ev, who: ev.who || (taskId ? `${taskId}${task ? ' · ' + task.worker : ''}`.toUpperCase() : 'ORCHESTRATOR') };
+      if (liveOpen(`orch-${run.id}`)) liveFor(`orch-${run.id}`, 'Agent Team', win).then((l) => l && l.log({ ...ev, who: ev.who || (taskId ? taskId.toUpperCase() : 'Lead') })).catch(() => {});
+      const tagged = { ...ev, who: ev.who || (taskId ? `${taskId}${task ? ' · ' + task.worker : ''}`.toUpperCase() : 'Lead') };
       for (const k of ['all', ...(taskId ? [taskId] : [])]) { if (!logs.has(k)) logs.set(k, []); const l = logs.get(k); l.push(tagged); if (l.length > 600) l.splice(0, l.length - 600); }
       if (els && (!selTask || selTask === taskId)) els.log.push(tagged);
     }));
@@ -240,7 +239,7 @@ export default {
 
     return {
       serialize: () => ({ ...cfg, runId: run ? run.id : null }),
-      canClose: async () => !(run && ['planning', 'running', 'plan', 'final'].includes(run.phase)) || confirm('Close Agent Team', 'A run is still active or has unapplied changes. It keeps running in the background — open Agent Team again to get back to it. Close the window?', { ok: 'CLOSE' }),
+      canClose: async () => !(run && ['planning', 'running', 'plan', 'final'].includes(run.phase)) || confirm('Close Agent Team', 'A run is still active or has unapplied changes. It keeps running in the background, open Agent Team again to get back to it. Close the window?', { ok: 'CLOSE' }),
       destroy() { offs.forEach((f) => f()); disposers.forEach((f) => f && f()); clearInterval(tick); }
     };
   }

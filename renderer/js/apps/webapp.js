@@ -13,7 +13,7 @@ export const CATALOG = [
   ['Media', [
     ['YouTube', 'https://www.youtube.com/', '#ff0033'], ['YouTube Music', 'https://music.youtube.com/', '#ff0033'],
     ['Spotify', 'https://open.spotify.com/', '#1ed760'], ['SoundCloud', 'https://soundcloud.com/', '#ff5500'],
-    ['Twitch', 'https://www.twitch.tv/', '#9146ff'], ['lofi radio', 'https://www.youtube.com/results?search_query=lofi+hip+hop+radio', '#b78cff']
+    ['Twitch', 'https://www.twitch.tv/', '#9146ff'], ['Lofi radio', 'https://www.youtube.com/results?search_query=lofi+hip+hop+radio', '#b78cff']
   ]],
   ['AI', [
     ['ChatGPT', 'https://chatgpt.com/', '#10a37f'], ['Claude', 'https://claude.ai/', '#d97757'],
@@ -57,12 +57,8 @@ export function openWebApp(url, opts = {}) {
   return wm.open('web', { state: { url: toUrl(url) }, focus: !opts.background });
 }
 
-function tile(name, url, color, extra) {
-  const mono = name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2) || '?';
-  const el = h('button.wa-tile', { title: url, ...(extra || {}) },
-    h('span.wa-mono', mono[0].toUpperCase() + (mono[1] || '').toLowerCase()), h('span.wa-name', name));
-  el.style.setProperty('--c', color || 'var(--accent)'); // custom properties need setProperty
-  return el;
+function tile(name, url, extra) {
+  return h('button.wa-tile', { title: url, ...(extra || {}) }, h('span.wa-name', name), h('span.wa-host', hostOf(url).replace(/^www\./, '')));
 }
 
 export default {
@@ -80,7 +76,7 @@ export default {
     const fwd = btn('›', 'Forward (Alt+→)', () => ready && view.canGoForward() && view.goForward());
     const reload = btn('↻', 'Reload', () => { if (!ready) return; if (view.isLoading()) view.stop(); else view.reload(); });
     const homeBtn = btn('⌂', 'Apps', () => showHome(true));
-    const addr = h('input.inp.wa-addr', { value: url, placeholder: 'Search or type a URL — youtube.com, localhost:3000…', spellcheck: false });
+    const addr = h('input.inp.wa-addr', { value: url, placeholder: 'Search or enter an address', spellcheck: false });
     const sound = btn('', 'Mute', () => setMuted(!muted));
     const more = btn('⋯', 'More', (e) => moreMenu(e));
     const bar = h('div.toolbar.wa-bar', back, fwd, reload, homeBtn, addr, sound, more);
@@ -95,7 +91,7 @@ export default {
 
     function syncSound() { sound.textContent = muted ? '🔇' : playing ? '🔊' : '🔈'; sound.title = muted ? 'Unmute' : 'Mute'; sound.classList.toggle('on', playing && !muted); }
     function setMuted(v) { muted = v; if (ready) view.setAudioMuted(v); syncSound(); win.save(); }
-    function setZoom(z) { zoom = Math.max(0.3, Math.min(3, Math.round(z * 10) / 10)); if (ready) view.setZoomFactor(zoom); win.save(); toast(`zoom ${Math.round(zoom * 100)}%`, 'info', nameFor(url) || 'WEB APP', 1200); }
+    function setZoom(z) { zoom = Math.max(0.3, Math.min(3, Math.round(z * 10) / 10)); if (ready) view.setZoomFactor(zoom); win.save(); toast(`zoom ${Math.round(zoom * 100)}%`, 'info', nameFor(url) || 'Web app', 1200); }
     function syncNav() {
       back.disabled = !(ready && view.canGoBack()); fwd.disabled = !(ready && view.canGoForward());
       if (document.activeElement !== addr) addr.value = url;
@@ -117,7 +113,7 @@ export default {
         const nav = (e) => { if (e.isMainFrame === false) return; url = e.url; syncNav(); win.save(); };
         view.addEventListener('did-navigate', nav);
         view.addEventListener('did-navigate-in-page', nav);
-        view.addEventListener('page-title-updated', (e) => win.setTitle(`${nameFor(url)} — ${e.title}`.slice(0, 90)));
+        view.addEventListener('page-title-updated', (e) => win.setTitle(`${nameFor(url)}, ${e.title}`.slice(0, 90)));
         view.addEventListener('did-fail-load', (e) => {
           if (e.errorCode === -3 || !e.isMainFrame) return; // aborted by a new navigation
           showError(`${e.errorDescription || 'Failed to load'} (${e.errorCode})`, e.validatedURL || url);
@@ -156,31 +152,27 @@ export default {
     function clearError() { if (errBox) { errBox.remove(); errBox = null; } }
     function showError(msg, u) {
       clearError();
-      errBox = h('div.wa-error', h('b', 'COULD NOT LOAD'), h('div', msg), h('div.c-dim', u),
-        h('div.wa-error-act', h('button.btn', { on: { click: () => go(u) } }, 'RETRY'), h('button.btn.ghost', { on: { click: () => call('app:openExternal', u).catch(fail) } }, 'open in browser')));
+      errBox = h('div.wa-error', h('b', 'Could not load'), h('div', msg), h('div.c-dim', u),
+        h('div.wa-error-act', h('button.btn', { on: { click: () => go(u) } }, 'Retry'), h('button.btn.ghost', { on: { click: () => call('app:openExternal', u).catch(fail) } }, 'open in browser')));
       stage.append(errBox);
     }
 
     // ── launcher ──
     function renderHome() {
       home.innerHTML = '';
-      const open = (u) => go(u);
       const grid = (apps) => h('div.wa-grid', apps);
-      home.append(h('div.wa-hero', h('b', 'LAUNCH AN APP'), h('span.c-dim', 'it opens in this window · Shift+click opens a new window beside it · logins are remembered')));
-      const click = (u) => (e) => { if (e.shiftKey) openBeside(u); else open(u); };
-      for (const [group, apps] of CATALOG) {
-        home.append(h('div.hdr', group), grid(apps.map(([n, u, c]) => tile(n, u, c, { on: { click: click(u) } }))));
-      }
-      const mine = custom.map((a, i) => tile(a.name, a.url, a.color, {
-        on: { click: click(a.url), contextmenu: (e) => { e.preventDefault(); e.stopPropagation(); menu(e.clientX, e.clientY, [{ header: a.name }, { label: 'Open in new window', action: () => openBeside(a.url) }, { label: 'Remove', danger: true, action: async () => { if (await confirm('Remove app', `Remove ${a.name}?`, { danger: true, ok: 'REMOVE' })) { custom.splice(i, 1); saveCustom(); } } }]); } }
+      const click = (u) => (e) => { if (e.shiftKey) openBeside(u); else go(u); };
+      const mine = custom.map((a, i) => tile(a.name, a.url, {
+        on: { click: click(a.url), contextmenu: (e) => { e.preventDefault(); e.stopPropagation(); menu(e.clientX, e.clientY, [{ label: 'Open in new window', action: () => openBeside(a.url) }, { label: 'Remove', danger: true, action: () => { custom.splice(i, 1); saveCustom(); } }]); } }
       }));
-      mine.push(h('button.wa-tile.wa-add', { title: 'Add a website as an app', on: { click: () => addApp() } }, h('span.wa-mono', '+'), h('span.wa-name', 'Add app')));
-      if (project.root) mine.push(tile('Dev server', 'http://localhost:3000', 'var(--cyan)', { title: 'Your local dev server (asks for the port)', on: { click: async () => { const v = await form('Dev server', [{ key: 'port', label: 'Port of your local server', value: state.port || '3000' }], { ok: 'OPEN' }); if (v && /^\d{2,5}$/.test(v.port.trim())) { state.port = v.port.trim(); open(`http://localhost:${state.port}`); } } } }));
-      home.append(h('div.hdr', 'YOUR APPS'), grid(mine));
-      home.append(h('div.hdr', 'DESKTOP PROGRAMS'), grid([tile('Desktop app', 'any installed program or file', 'var(--amber)', { title: 'Run an installed program (Spotify, Photoshop, Excel…) inside Elysius IDE', on: { click: () => wm.open('native') } })]));
+      mine.push(h('button.wa-tile.wa-add', { on: { click: () => addApp() } }, h('span.wa-name', 'Add a site')));
+      if (project.root) mine.push(h('button.wa-tile', { on: { click: async () => { const v = await form('Local server', [{ key: 'port', label: 'Port', value: state.port || '3000' }], { ok: 'Open' }); if (v && /^\d{2,5}$/.test(v.port.trim())) { state.port = v.port.trim(); go(`http://localhost:${state.port}`); } } } }, h('span.wa-name', 'Local server'), h('span.wa-host', 'localhost')));
+      home.append(h('div.wa-section', 'Your sites'), grid(mine));
+      for (const [group, apps] of CATALOG) home.append(h('div.wa-section', group), grid(apps.map(([n, u]) => tile(n, u, { on: { click: click(u) } }))));
+      home.append(h('div.wa-note', 'Shift+click opens a new window. ', h('button.wa-link', { on: { click: () => wm.open('native') } }, 'Open a desktop program instead')));
     }
     async function addApp(prefill) {
-      const v = await form('Add app', [{ key: 'name', label: 'Name', value: prefill ? nameFor(prefill) : '' }, { key: 'url', label: 'URL', value: prefill || '', placeholder: 'https://…' }], { ok: 'ADD' });
+      const v = await form('Add app', [{ key: 'name', label: 'Name', value: prefill ? nameFor(prefill) : '' }, { key: 'url', label: 'URL', value: prefill || '', placeholder: 'https://…' }], { ok: 'Add' });
       if (!v || !v.url.trim()) return;
       const u = toUrl(v.url);
       custom.push({ name: (v.name || hostOf(u)).trim().slice(0, 40), url: u, color: ['#00ff66', '#00e5ff', '#ffb000', '#b78cff', '#ff3b5c'][custom.length % 5] });
@@ -200,7 +192,7 @@ export default {
     function moreMenu(e) {
       const b = e.currentTarget.getBoundingClientRect();
       menu(b.left, b.bottom + 2, [
-        { header: hostOf(url) || 'WEB APP' },
+        { header: hostOf(url) || 'Web app' },
         { label: 'Open in new window beside', action: () => url && openBeside(url), disabled: !url },
         { label: 'Open in system browser', action: () => url && call('app:openExternal', url).catch(fail), disabled: !url },
         { label: 'Copy URL', action: () => url && navigator.clipboard.writeText(url), disabled: !url },
@@ -217,7 +209,7 @@ export default {
     offs.push(bus.on('webapps:custom', () => { if (!home.hidden) renderHome(); }));
     syncSound();
     if (url) { showHome(false); go(url); } else showHome(true);
-    if (!HAS_WEBVIEW && url) toast('Browser preview: sites that refuse to be framed stay blank. The desktop app shows every site.', 'warn', 'WEB APP', 5000);
+    if (!HAS_WEBVIEW && url) toast('Browser preview: sites that refuse to be framed stay blank. The desktop app shows every site.', 'warn', 'Web app', 5000);
 
     return {
       serialize: () => ({ url, muted, zoom, port: state.port }),

@@ -1,5 +1,5 @@
 'use strict';
-// Client for the Elysius IDE relay (relay/ — a Cloudflare Worker). Used when a direct / peer-to-peer
+// Client for the Elysius IDE relay (relay/, a Cloudflare Worker). Used when a direct / peer-to-peer
 // connection can't be made. Each relayed connection is exposed as a Duplex stream, so the
 // collaboration code treats it exactly like a TCP socket. The relay only ever carries bytes that are
 // already AES-256-GCM encrypted with the session code.

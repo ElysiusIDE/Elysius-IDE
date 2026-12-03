@@ -9,14 +9,14 @@ let layer = null; let bar = null; let raf = 0;
 
 export function newBoard(opts = {}) {
   const b = wm.createBoard(opts);
-  if (b) toast(opts.adopt ? `${b.name}: your windows are on it now` : `${b.name}: open tools or drag windows here — they stay on it`, 'info', 'BOARD', 3500);
+  if (b) toast(`${b.name} created`, 'info', 'Board', 2000);
   return b;
 }
 
 async function rename(b) { const n = await prompt('Rename board', b.name, { label: 'Name' }); if (n !== null) wm.renameBoard(b, n); }
 async function remove(b) {
   const n = wm.membersOf(b).length;
-  if (!n || await confirm('Delete board', `Delete "${b.name}"? Its ${n} window${n > 1 ? 's stay' : ' stays'} open on the plane.`, { ok: 'DELETE BOARD', danger: true })) wm.removeBoard(b);
+  if (!n || await confirm('Delete board', `Delete "${b.name}"? Its ${n} window${n > 1 ? 's stay' : ' stays'} open on the plane.`, { ok: 'Delete board', danger: true })) wm.removeBoard(b);
 }
 function boardMenu(b, x, y) {
   menu(x, y, [

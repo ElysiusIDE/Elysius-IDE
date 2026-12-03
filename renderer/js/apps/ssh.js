@@ -1,4 +1,4 @@
-// SSH: saved host profiles, ~/.ssh/config import, quick connect — sessions open as terminal windows.
+// SSH: saved host profiles, ~/.ssh/config import, quick connect, sessions open as terminal windows.
 import { h, esc } from '../core/dom.js';
 import { call } from '../core/api.js';
 import { form, confirm, toast, fail, menu } from '../core/ui.js';
@@ -10,7 +10,7 @@ export default {
     let profiles = []; let configHosts = [];
     const quick = h('input.inp', { placeholder: 'quick connect: user@host[:port]', style: { flex: 1 }, spellcheck: false });
     const list = h('div.fill.scroll.ssh-list');
-    win.body.append(h('div.toolbar', quick, h('button.btn.primary', { on: { click: quickConnect } }, 'CONNECT'), h('button.btn', { on: { click: () => edit() } }, '+ PROFILE')), list,
+    win.body.append(h('div.toolbar', quick, h('button.btn.primary', { on: { click: quickConnect } }, 'CONNECT'), h('button.btn', { on: { click: () => edit() } }, '+ Profile')), list,
       h('div.toolbar.pr-foot', h('span.c-dim', 'Sessions use your system OpenSSH client: keys, ssh-agent, known_hosts and ~/.ssh/config apply. Passwords are typed in the terminal and never stored.')));
 
     async function load() {
@@ -68,7 +68,7 @@ export default {
         { key: 'forwards', label: 'Port forwards (comma separated)', value: (p.forwards || []).join(', '), placeholder: 'L:8080:localhost:80, D:1080' }
       ]);
       if (!r) return;
-      try { await call('ssh:save', { ...r, id: p.id }); toast('profile saved'); load(); } catch (e) { fail(e, 'SSH PROFILE'); }
+      try { await call('ssh:save', { ...r, id: p.id }); toast('profile saved'); load(); } catch (e) { fail(e, 'SSH profile'); }
     }
     await load();
     return {};

@@ -30,7 +30,7 @@ function parse(j) {
   return { installed: true, running: true, reason: null, ip: ipv4(self.TailscaleIPs), name: shortName(self), peers };
 }
 
-/** { installed, running, reason, ip, name, peers: [{name, ip, online, os}] } — never throws. */
+/** { installed, running, reason, ip, name, peers: [{name, ip, online, os}] }, never throws. */
 async function status() {
   // Tests point this at a file shaped like `tailscale status --json`.
   const fake = process.env.ELYSIUS_TAILSCALE_JSON;

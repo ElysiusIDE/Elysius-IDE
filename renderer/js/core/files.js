@@ -13,7 +13,7 @@ function checkName(name) {
   if (!name) return 'Type a file name, e.g. main.py';
   const parts = name.split(/[\\/]/).filter(Boolean);
   const last = parts[parts.length - 1] || '';
-  if (!last || /[\\/]$/.test(name)) return 'The name ends with a slash — add a file name after it';
+  if (!last || /[\\/]$/.test(name)) return 'The name ends with a slash. Add a file name.';
   for (const p of isAbs(name) ? parts.slice(1) : parts) if (BAD.test(p)) return `"${p}" contains a character that file names can't use ( < > : " | ? * )`;
   if (/[. ]$/.test(last) && window.phantom && window.phantom.platform === 'win32') return 'Windows file names can\'t end with a dot or a space';
   return null;
@@ -41,19 +41,19 @@ export async function newFile() {
   if (!base) return null;
   let name = await uniqueUntitled(base);
   for (;;) {
-    const n = await prompt('New file', name, { label: `Type the name and extension (main.py, index.html, notes.md…). Created in ${base} — use / for subfolders.`, placeholder: 'name.ext' });
+    const n = await prompt('New file', name, { label: `Type the name and extension (main.py, index.html, notes.md…). Created in ${base}. Use / for subfolders.`, placeholder: 'name.ext' });
     if (n === null) return null;
     name = n.trim();
     const bad = checkName(name);
-    if (bad) { toast(bad, 'warn', 'NEW FILE'); if (!name) return null; continue; }
+    if (bad) { toast(bad, 'warn', 'New file'); if (!name) return null; continue; }
     const p = isAbs(name) ? name : join(base, name);
     try { await call('fs:createFile', p); }
     catch (e) {
-      if (/EEXIST|exists/i.test(e.message)) { toast(`${basename(p)} already exists — pick another name`, 'warn', 'NEW FILE'); continue; }
-      fail(e, 'NEW FILE'); return null;
+      if (/EEXIST|exists/i.test(e.message)) { toast(`${basename(p)} already exists. Pick another name.`, 'warn', 'New file'); continue; }
+      fail(e, 'New file'); return null;
     }
     bus.emit('open-file', p, {});
-    toast(`created ${basename(p)}`, 'info', 'NEW FILE', 1600);
+    toast(`created ${basename(p)}`, 'info', 'New file', 1600);
     return p;
   }
 }

@@ -2,7 +2,7 @@
 import { call, bus } from './api.js';
 
 export const THEMES = {
-  // Minimal themes: plain UI font, no glow, grid, scanlines or ALL-CAPS — a calm, ordinary editor look.
+  // Minimal themes: plain UI font, no glow, grid, scanlines or ALL-CAPS, a calm, ordinary editor look.
   minimal: { name: 'Minimal', desc: 'clean and light', style: 'minimal', light: true, bg: '#ffffff', bg1: '#f7f7f8', bg2: '#f0f0f2', bg3: '#e7e7ea', line: '#e4e4e7', line2: '#d4d4d8', line3: '#a1a1aa', fg: '#27272a', fgHi: '#09090b', dim: '#71717a', mute: '#a1a1aa', accent: '#2563eb', cyan: '#0e7490', amber: '#b45309', red: '#dc2626', violet: '#7c3aed' },
   minimalDark: { name: 'Minimal Dark', desc: 'clean and dark', style: 'minimal', bg: '#18181b', bg1: '#1f1f23', bg2: '#27272a', bg3: '#303036', line: '#2e2e33', line2: '#3f3f46', line3: '#52525b', fg: '#e4e4e7', fgHi: '#fafafa', dim: '#a1a1aa', mute: '#71717a', accent: '#60a5fa', cyan: '#22d3ee', amber: '#fbbf24', red: '#f87171', violet: '#a78bfa' },
   phantom: { name: 'ELYSIUS', desc: 'neon green on void', bg: '#050807', bg1: '#08100c', bg2: '#0b1510', bg3: '#102019', line: '#10261a', line2: '#1b4630', line3: '#2a6b49', fg: '#c5e8d2', fgHi: '#eafff2', dim: '#6b8f7a', mute: '#3f5a4b', accent: '#00ff66', cyan: '#00e5ff', amber: '#ffb000', red: '#ff3b5c', violet: '#b78cff' },
@@ -17,6 +17,7 @@ export const THEMES = {
 export const DEFAULTS = {
   theme: 'phantom', accent: '', glow: 1, scanlines: false, grid: true, uiFontSize: 12,
   themeChosen: false,
+  hardwareAcceleration: true,
   editorFontSize: 13, terminalFontSize: 13, minimap: true, wordWrap: false, tabSize: 2, autosave: false,
   reduceMotion: false, snap: true, magnet: 10, ctrlArrowSnap: true, boot: true, shell: '', cursorBlink: true, fontLigatures: true,
   canvas: true

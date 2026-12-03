@@ -112,7 +112,7 @@ export class WindowManager {
   }
   /** New board the size of the screen. adopt: make it from what is on screen now; else an empty one. */
   createBoard({ name, adopt = false } = {}) {
-    if (!this.canvasOn()) { toast('Boards need the endless desktop canvas (Settings → Window manager)', 'warn', 'BOARDS'); return null; }
+    if (!this.canvasOn()) { toast('Boards need the endless desktop canvas (Settings → Window manager)', 'warn', 'Boards'); return null; }
     this.exitFullscreen();
     const c = this.cam(); const here = this.windows.filter((w) => w.ws === this.active && !w.min);
     const inView = (r) => r.x + r.w > c.x && r.x < c.x + this.W && r.y + r.h > c.y && r.y < c.y + this.H;
@@ -213,8 +213,12 @@ export class WindowManager {
   }
   renderPan() {
     const c = this.cam(); const z = this.zoom; const g = 32 * z;
-    const wp = this.desk && this.desk.querySelector('#wallpaper');
-    if (wp) { wp.style.backgroundPosition = `0 0, ${-c.x * z}px ${-c.y * z}px, ${-c.x * z}px ${-c.y * z}px`; wp.style.backgroundSize = `100% 100%, ${g}px ${g}px, ${g}px ${g}px`; }
+    const grid = this.desk && this.desk.querySelector('#grid');
+    if (grid) { // one layer moved by the GPU; only its pitch changes while zooming
+      const mod = (v) => ((v % g) + g) % g;
+      grid.style.backgroundSize = `${g}px ${g}px`;
+      grid.style.translate = `${Math.round(mod(-c.x * z) - g)}px ${Math.round(mod(-c.y * z) - g)}px`;
+    }
     bus.emit('wm:pan', c);
   }
   /** Bring a floating window into view if it is (mostly) off screen. */
@@ -277,7 +281,7 @@ export class WindowManager {
       win.instance = (await app.create(win, opts.state || {})) || {};
     } catch (e) {
       console.error(e);
-      win.body.innerHTML = `<div class="empty"><div><b>TOOL CRASHED</b>${esc(e.message)}</div></div>`;
+      win.body.innerHTML = `<div class="empty"><div><b>This window crashed</b>${esc(e.message)}</div></div>`;
       win.instance = {};
     }
     if (opts.minimized) this.minimize(win, true);
@@ -333,9 +337,9 @@ export class WindowManager {
     const c = pinned ? { x: 0, y: 0 } : this.cam(win.ws);
     const z = pinned || win.ws !== this.active ? 1 : this.zoom;
     const s = win.el.style;
-    s.left = (r.x - c.x) * z + 'px'; s.top = (r.y - c.y) * z + 'px';
-    if (z !== 1) { s.transform = `scale(${z})`; s.transformOrigin = '0 0'; win.zoomed = true; }
-    else if (win.zoomed) { s.transform = ''; s.transformOrigin = ''; win.zoomed = false; } s.width = r.w + 'px'; s.height = r.h + 'px';
+    s.translate = `${Math.round((r.x - c.x) * z)}px ${Math.round((r.y - c.y) * z)}px`;
+    s.scale = z === 1 ? '' : String(z);
+    s.width = r.w + 'px'; s.height = r.h + 'px';
   }
   stack(win) { win.el.style.zIndex = String((win.pinned ? 20000 : 0) + win.z); }
   sync(win) {
@@ -447,7 +451,7 @@ export class WindowManager {
     win.pinned = v;
     if (win.pinBtn) win.pinBtn.classList.toggle('on', v); win.el.classList.toggle('pinned', v);
     this.stack(win); this.changed('pin');
-    toast(v ? `${win.title}: always on top` : `${win.title}: normal stacking`, 'info', 'WINDOW', 1500);
+    toast(v ? `${win.title}: always on top` : `${win.title}: normal stacking`, 'info', 'Window', 1500);
   }
   animate(win) {
     if (settings.reduceMotion) return;
@@ -641,7 +645,7 @@ export class WindowManager {
     if (!zone) { p.classList.remove('on'); return; }
     const r = this.zoneRect(zone);
     Object.assign(p.style, { left: r.x + 4 + 'px', top: r.y + 4 + 'px', width: r.w - 8 + 'px', height: r.h - 8 + 'px' });
-    p.dataset.label = { max: 'MAXIMIZE', left: 'LEFT HALF', right: 'RIGHT HALF', bottom: 'BOTTOM HALF', tl: 'TOP LEFT', tr: 'TOP RIGHT', bl: 'BOTTOM LEFT', br: 'BOTTOM RIGHT' }[zone] || zone.toUpperCase();
+    p.dataset.label = { max: 'Maximize', left: 'Left half', right: 'Right half', bottom: 'Bottom half', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' }[zone] || zone.toUpperCase();
     p.classList.add('on');
   }
 

@@ -32,7 +32,7 @@ export default {
     const pathBtn = h('button.btn', { on: { click: pick } }, 'OPEN…');
     win.body.append(h('div.toolbar', pathBtn, h('span.sp'), h('button.btn.ghost', { on: { click: () => path && bus.emit('open-file', path, {}) } }, 'edit source')), body);
     async function load() {
-      if (!path) { body.innerHTML = '<div class="empty"><div><b>NO DOCUMENT</b>open a .md file, or right-click one in the explorer</div></div>'; return; }
+      if (!path) { body.innerHTML = '<div class="empty"><div><b>No document</b>open a .md file, or right-click one in the explorer</div></div>'; return; }
       win.setSub(path.replace(project.root || '\0', '.'));
       pathBtn.textContent = basename(path);
       const d = docs.get(path);

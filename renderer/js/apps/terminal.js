@@ -65,7 +65,7 @@ export default {
     offs.push(on('pty:exit', (p) => {
       if (!session || p.id !== session.id) return;
       exited = true;
-      term.write(`\r\n\x1b[2m[process exited with code ${p.code} — press Enter to restart]\x1b[0m\r\n`);
+      term.write(`\r\n\x1b[2m[process exited with code ${p.code}, press Enter to restart]\x1b[0m\r\n`);
       win.setBadge('exited');
     }));
     offs.push(bus.on('theme:changed', () => { if (term.options) { term.options.theme = xtermTheme(); } }));
@@ -78,7 +78,7 @@ export default {
         session = await call('pty:spawn', { cwd, shell: cfg.shell, args: cfg.args, cols: term.cols || 80, rows: term.rows || 24 });
         if (!cfg.title) win.setTitle(isSsh ? 'SSH' : 'Terminal');
         win.setSub(isSsh ? (cfg.args || []).slice(-1)[0] : `${basename(session.shell)} · ${session.cwd.replace(project.home || '\0', '~')}`);
-        if (session.kind !== 'pty') term.write(`\x1b[33m[elysius] node-pty unavailable — running via ${session.kind} bridge (no live resize)\x1b[0m\r\n`);
+        if (session.kind !== 'pty') term.write(`\x1b[33m[elysius] node-pty unavailable, running via ${session.kind} bridge (no live resize)\x1b[0m\r\n`);
       } catch (e) { term.write(`\r\n\x1b[31m[elysius] failed to start shell: ${e.message}\x1b[0m\r\n`); exited = true; }
     }
 

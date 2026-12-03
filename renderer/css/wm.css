@@ -1,5 +1,5 @@
-/* Elysius IDE — window manager, overlays, boot sequence */
-.pw { position: absolute; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line2); min-width: 140px; min-height: 80px; box-shadow: 0 14px 40px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.6); contain: layout paint; transition: box-shadow var(--t), border-color var(--t); }
+/* Elysius IDE, window manager, overlays, boot sequence */
+.pw { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line2); min-width: 140px; min-height: 80px; box-shadow: 0 14px 40px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.6); contain: layout paint; transition: box-shadow var(--t), border-color var(--t); }
 .pw.focus { border-color: rgba(var(--accent-rgb), .65); box-shadow: 0 18px 50px rgba(0,0,0,.7), var(--glow), 0 0 0 1px rgba(0,0,0,.6); }
 .pw.focus::before, .pw.focus::after { content: ""; position: absolute; width: 9px; height: 9px; pointer-events: none; z-index: 3; border: 1px solid var(--accent); filter: drop-shadow(0 0 3px rgba(var(--accent-rgb), .8)); }
 .pw.focus::before { left: -3px; top: -3px; border-right: 0; border-bottom: 0; }
@@ -11,7 +11,7 @@
 .pw.opening { animation: pw-in 160ms var(--ease); }
 .pw.closing { animation: pw-out 120ms ease-in forwards; pointer-events: none; }
 .pw.minimizing { transition: transform 180ms ease-in, opacity 180ms ease-in; opacity: 0; pointer-events: none; }
-.pw.animate-rect { transition: left 160ms var(--ease), top 160ms var(--ease), width 160ms var(--ease), height 160ms var(--ease); }
+.pw.animate-rect { transition: translate 160ms var(--ease), width 160ms var(--ease), height 160ms var(--ease); }
 @keyframes pw-in { from { opacity: 0; transform: scale(.965) translateY(6px); } }
 @keyframes pw-out { to { opacity: 0; transform: scale(.97); } }
 .pw.dragging, .pw.resizing { transition: none; }
@@ -139,7 +139,7 @@ body.wm-busy { cursor: grabbing; }
 body.win-full { grid-template-rows: minmax(0, 1fr); }
 body.win-full #topbar, body.win-full #taskbar, body.win-full #dock { display: none; }
 body.win-full #stage { grid-template-columns: minmax(0, 1fr); }
-.pw.fullscreen { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; z-index: 45000 !important; border-width: 0; box-shadow: none; transition: none; }
+.pw.fullscreen { translate: none !important; scale: none !important; width: 100% !important; height: 100% !important; z-index: 45000 !important; border-width: 0; box-shadow: none; transition: none; }
 .pw.fullscreen::before, .pw.fullscreen::after, .pw.fullscreen .pw-rz { display: none; }
 
 /* Dialogs, menus and pop-ups stay inside small screens */
@@ -221,3 +221,9 @@ body.solo .pw-rz { display: none; }
 body.solo #boards, body.solo #boardbar, body.win-full #boardbar { display: none; }
 body.theme-minimal #boardbar .bd-chip, body.theme-minimal #boards .bd-label { border-radius: 6px; }
 body.theme-minimal #boards .bd { border-radius: 12px; }
+
+/* While anything is moving, give windows their own GPU layer and drop the costly shadows and glows. */
+body.panning .pw, body.wm-busy .pw { will-change: translate; }
+body.panning .pw, body.wm-busy .pw, body.free-look .pw { box-shadow: none !important; }
+body.panning #fx-scanlines, body.wm-busy #fx-scanlines { display: none; }
+body.panning .pw-body, body.wm-busy .pw-body { text-shadow: none !important; }

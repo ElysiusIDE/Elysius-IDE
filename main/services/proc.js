@@ -139,7 +139,7 @@ module.exports = (core) => {
       if (!Number.isInteger(pid) || pid <= 1) throw new Error('Invalid pid');
       if (pid === process.pid) throw new Error('Refusing to signal Elysius IDE itself');
       if (!SIGNALS.has(signal)) throw new Error('Unsupported signal');
-      if (process.platform === 'win32' && !['SIGTERM', 'SIGKILL', 'SIGINT'].includes(signal)) throw new Error(`${signal} is not available on Windows — use End process`);
+      if (process.platform === 'win32' && !['SIGTERM', 'SIGKILL', 'SIGINT'].includes(signal)) throw new Error(`${signal} is not available on Windows. Use End process.`);
       try { process.kill(pid, signal); } catch (e) { throw friendly(e, pid); }
       cache.ts = 0;
       core.event('PROC', `sent ${signal} to pid ${pid}`, 'warn');

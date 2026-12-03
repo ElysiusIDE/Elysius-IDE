@@ -38,7 +38,7 @@ export default {
     const method = h('select.inp.api-method', METHODS.map((m) => h('option', { value: m, selected: m === req.method }, m)));
     const url = h('input.inp.api-url', { value: req.url, spellcheck: false, placeholder: 'https://api.example.com/v1/items?limit=10  ·  {{baseUrl}}/path' });
     const send = h('button.btn.primary', { on: { click: () => (sending ? cancel() : doSend()) } }, 'SEND');
-    const saveBtn = h('button.btn', { on: { click: saveReq } }, 'SAVE');
+    const saveBtn = h('button.btn', { on: { click: saveReq } }, 'Save');
     const reqTabs = h('div.tabs'); const reqBody = h('div.api-reqbody.scroll');
     const resHead = h('div.api-reshead'); const resTabs = h('div.tabs'); const resBody = h('div.fill.scroll.api-resbody.sel-text');
     const side = h('div.api-side.scroll');
@@ -72,7 +72,7 @@ export default {
     function renderReqTabs() {
       reqTabs.innerHTML = '';
       const n = { params: req.params.length, headers: req.headers.length };
-      for (const [k, l] of [['params', 'PARAMS'], ['headers', 'HEADERS'], ['body', 'BODY'], ['auth', 'AUTH'], ['env', 'ENV']]) reqTabs.appendChild(h('button.tab' + (reqTab === k ? '.on' : ''), { html: `${l}${n[k] ? ` <span class="cnt">${n[k]}</span>` : ''}`, on: { click: () => { reqTab = k; renderReqTabs(); renderReq(); } } }));
+      for (const [k, l] of [['params', 'Params'], ['headers', 'Headers'], ['body', 'Body'], ['auth', 'Auth'], ['env', 'ENV']]) reqTabs.appendChild(h('button.tab' + (reqTab === k ? '.on' : ''), { html: `${l}${n[k] ? ` <span class="cnt">${n[k]}</span>` : ''}`, on: { click: () => { reqTab = k; renderReqTabs(); renderReq(); } } }));
     }
     function renderReq() {
       reqBody.innerHTML = '';
@@ -116,7 +116,7 @@ export default {
     async function doSend() {
       const r = build();
       if (!r.url) return;
-      sending = true; send.textContent = 'CANCEL'; send.classList.remove('primary'); send.classList.add('danger');
+      sending = true; send.textContent = 'Cancel'; send.classList.remove('primary'); send.classList.add('danger');
       resHead.innerHTML = '<span class="spin"></span> <span class="c-dim">sending…</span>';
       reqId = Math.random().toString(36).slice(2);
       const t0 = Date.now();
@@ -132,12 +132,12 @@ export default {
     function cancel() { if (reqId) call('http:cancel', reqId); }
 
     function renderRes() {
-      if (!res) { resHead.innerHTML = '<span class="c-mute">no response yet — Enter in the URL bar sends</span>'; resTabs.innerHTML = ''; resBody.innerHTML = ''; return; }
+      if (!res) { resHead.innerHTML = '<span class="c-mute">No response yet</span>'; resTabs.innerHTML = ''; resBody.innerHTML = ''; return; }
       if (res.error) { resHead.innerHTML = `<span class="pill c-red">ERROR</span> <span class="c-red">${esc(res.error)}</span>`; resTabs.innerHTML = ''; resBody.innerHTML = ''; return; }
       const sc = res.status < 300 ? 'c-acc' : res.status < 400 ? 'c-cyan' : res.status < 500 ? 'c-amber' : 'c-red';
       resHead.innerHTML = `<span class="pill ${sc}">${res.status} ${esc(res.statusText)}</span><span>${dur(res.timeMs)}</span><span class="c-dim">ttfb ${dur(res.ttfbMs)}</span><span>${bytes(res.size)}</span><span class="c-dim">${esc(res.contentType)}</span>${res.redirected ? '<span class="c-cyan">redirected</span>' : ''}${res.truncated ? '<span class="c-amber">truncated</span>' : ''}`;
       resTabs.innerHTML = '';
-      for (const [k, l] of [['body', 'BODY'], ['raw', 'RAW'], ['headers', `HEADERS ${res.headers.length}`]]) resTabs.appendChild(h('button.tab' + (resTab === k ? '.on' : ''), { on: { click: () => { resTab = k; renderRes(); } } }, l));
+      for (const [k, l] of [['body', 'Body'], ['raw', 'Raw'], ['headers', `HEADERS ${res.headers.length}`]]) resTabs.appendChild(h('button.tab' + (resTab === k ? '.on' : ''), { on: { click: () => { resTab = k; renderRes(); } } }, l));
       resTabs.appendChild(h('span', { style: { flex: 1 } }));
       if (res.body && /json/.test(res.contentType)) resTabs.appendChild(h('button.btn.ghost', { on: { click: () => wm.open('json', { state: { text: res.body, title: url.value } }) } }, 'open in JSON viewer'));
       resTabs.appendChild(h('button.btn.ghost', { on: { click: () => copy(res.body || '') } }, 'copy'));
@@ -163,10 +163,10 @@ export default {
         ]); });
         return r;
       };
-      side.appendChild(h('div.hdr', 'SAVED'));
+      side.appendChild(h('div.hdr', 'Saved'));
       saved.forEach((s, i) => side.appendChild(item({ ...s, method: s.req.method, url: s.req.url }, i, 'saved')));
       if (!saved.length) side.appendChild(h('div.c-mute', { style: { padding: '0 8px 6px' } }, 'none'));
-      side.appendChild(h('div.hdr', 'HISTORY', h('span.sp'), history.length ? h('button.btn.ghost', { on: { click: () => { history = []; call('store:set', 'api-history', []); renderSide(); } } }, 'clear') : null));
+      side.appendChild(h('div.hdr', 'History', h('span.sp'), history.length ? h('button.btn.ghost', { on: { click: () => { history = []; call('store:set', 'api-history', []); renderSide(); } } }, 'clear') : null));
       history.forEach((x, i) => side.appendChild(item(x, i, 'history')));
     }
     async function saveReq() {

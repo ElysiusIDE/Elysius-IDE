@@ -19,6 +19,7 @@ const tailnet = (state = 'Running') => ({
 fs.writeFileSync(fixture, JSON.stringify(tailnet()));
 process.env.ELYSIUS_TAILSCALE_JSON = fixture;
 process.env.PHANTOM_P2P = '0'; // only the Tailscale route may succeed
+process.env.ELYSIUS_COLLAB_PORT = '47457'; // own ports: a running Elysius may hold the usual ones
 
 const { createCore } = require('../main/registry');
 const { TextOperation, OTClient } = require('../renderer/js/shared/ot.js');
@@ -44,7 +45,7 @@ const throws = async (p) => { try { await p; return ''; } catch (e) { return e.m
 
   console.log('\nlive session over Tailscale');
   const H = mk(); const G = mk(); const BAD = mk();
-  const port = 7457;
+  const port = 47457;
   const session = await H.call('collab:host', { name: 'host', port });
   ok(session.tailscale && session.tailscale.running && session.tailscale.ip === '100.64.0.1' && session.port === port, `host reports its Tailscale address (${session.tailscale && session.tailscale.ip}:${session.port})`);
 

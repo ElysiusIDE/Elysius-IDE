@@ -8,7 +8,11 @@ const P = require('./providers');
 
 module.exports = function accounts(core) {
   const file = path.join(core.dataDir, 'agents', 'accounts.json');
-  const secrets = core.hooks.secrets && core.hooks.secrets.available() ? core.hooks.secrets : null;
+  let secretsReady = null; // resolved on first use: the keychain check can be asynchronous
+  const keychain = () => (secretsReady || (secretsReady = (async () => {
+    const s = core.hooks.secrets;
+    try { return s && (await s.available()) ? s : null; } catch { return null; }
+  })()));
   const memory = {}; // provider -> plaintext key (session only)
   let data = null; // { [provider]: { enc?, last4?, model?, baseURL? } }
   let cliCache = null; let cliAt = 0;
@@ -20,8 +24,9 @@ module.exports = function accounts(core) {
     await load();
     if (memory[provider]) return memory[provider];
     const e = data[provider] && data[provider].enc;
+    const secrets = await keychain();
     if (!e || !secrets) return null;
-    try { return secrets.decrypt(e); } catch { return null; }
+    try { return await secrets.decrypt(e); } catch { return null; }
   }
   async function config(provider) {
     await load();
@@ -35,6 +40,7 @@ module.exports = function accounts(core) {
       cliCache = Object.fromEntries(await Promise.all(Object.keys(P.CLI).map(async (id) => [id, await P.cliStatus(id)])));
       cliAt = Date.now();
     }
+    const secrets = await keychain();
     const out = [];
     for (const [id, c] of Object.entries(P.CLI)) out.push({ id, kind: 'cli', label: c.label, account: c.account, loginHint: c.loginHint, ...cliCache[id] });
     for (const [id, a] of Object.entries(P.API)) {
@@ -61,7 +67,8 @@ module.exports = function accounts(core) {
     if (typeof apiKey === 'string' && apiKey.trim()) {
       const k = apiKey.trim();
       d.last4 = k.slice(-4);
-      if (secrets) { d.enc = secrets.encrypt(k); delete memory[provider]; } else { memory[provider] = k; delete d.enc; }
+      const secrets = await keychain();
+      if (secrets) { d.enc = await secrets.encrypt(k); delete memory[provider]; } else { memory[provider] = k; delete d.enc; }
     }
     await save();
     return status();

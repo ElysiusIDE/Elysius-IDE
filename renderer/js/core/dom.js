@@ -38,14 +38,14 @@ const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 
 export function bytes(n, digits = 1) {
-  if (n === null || n === undefined || isNaN(n)) return '—';
+  if (n === null || n === undefined || isNaN(n)) return '-';
   const u = ['B', 'K', 'M', 'G', 'T', 'P'];
   let i = 0; let v = Math.abs(n);
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   return (n < 0 ? '-' : '') + (i === 0 ? v.toFixed(0) : v.toFixed(v >= 100 ? 0 : digits)) + u[i];
 }
 export const rate = (n) => bytes(n) + '/s';
-export const pct = (n, d = 0) => (n === null || n === undefined || isNaN(n) ? '—' : n.toFixed(d) + '%');
+export const pct = (n, d = 0) => (n === null || n === undefined || isNaN(n) ? '-' : n.toFixed(d) + '%');
 export function dur(ms) {
   if (ms < 1000) return Math.round(ms) + 'ms';
   const s = ms / 1000;

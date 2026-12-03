@@ -48,7 +48,7 @@ export async function openProject(root, { silent = false } = {}) {
     const st = await call('fs:stat', root);
     if (!st.dir) throw new Error('Not a directory');
     root = st.path;
-  } catch (e) { if (!silent) fail(e, 'OPEN PROJECT'); return; }
+  } catch (e) { if (!silent) fail(e, 'Open folder'); return; }
   if (project.root === root) return;
   if (project.root) call('watch:stop', project.root).catch(() => {});
   project.root = root; project.name = basename(root); filesPromise = null;
@@ -58,7 +58,7 @@ export async function openProject(root, { silent = false } = {}) {
   call('store:set', 'recent', project.recent).catch(() => {});
   bus.emit('project:changed', root);
   refreshGit(); // in the background: a slow repository must not delay opening the folder
-  if (!silent) toast(root, 'info', 'PROJECT MOUNTED', 2200);
+  if (!silent) toast(root, 'info', 'Folder opened', 2200);
 }
 
 export async function pickProject() {

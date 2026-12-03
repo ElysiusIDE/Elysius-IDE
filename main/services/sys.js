@@ -8,6 +8,7 @@ const fsp = fs.promises;
 
 let si = null;
 try { si = require('systeminformation'); } catch { /* optional */ }
+const WIN = process.platform === 'win32';
 
 module.exports = (core) => {
   let prevCpu = os.cpus();
@@ -17,6 +18,19 @@ module.exports = (core) => {
   let tempCache = { ts: 0, data: null };
   let inflight = null;
   let last = null;
+
+  // On Windows every systeminformation query runs PowerShell, which is expensive. Refresh the slow
+  // numbers in the background at their own pace instead of making each snapshot wait for them.
+  function lazy(fn, every, initial) {
+    let value = initial; let at = 0; let busy = false;
+    return () => {
+      if (!busy && Date.now() - at >= every) {
+        busy = true;
+        Promise.resolve().then(fn).then((v) => { value = v; }).catch(() => {}).finally(() => { at = Date.now(); busy = false; });
+      }
+      return value;
+    };
+  }
 
   function cpuLoad() {
     const now = os.cpus();
@@ -41,7 +55,7 @@ module.exports = (core) => {
         return { total, available, used: total - available, cached: (m.Cached || 0) + (m.Buffers || 0), swapTotal: m.SwapTotal || 0, swapUsed: (m.SwapTotal || 0) - (m.SwapFree || 0) };
       } catch { /* fall through */ }
     }
-    if (si) {
+    if (si && !WIN) {
       const m = await si.mem();
       return { total: m.total, available: m.available, used: m.active, cached: m.buffcache, swapTotal: m.swaptotal, swapUsed: m.swapused };
     }
@@ -140,8 +154,11 @@ module.exports = (core) => {
     return tempCache.data;
   }
 
+  const slow = WIN ? { net: lazy(netStats, 4000, []), disk: lazy(diskIO, 8000, { rx_sec: 0, wx_sec: 0 }), fs: lazy(fsSize, 60000, []), temp: lazy(temps, 60000, null) } : null;
   async function snapshot() {
-    const [mem, net, disk, fsz, temp] = await Promise.all([memInfo(), netStats(), diskIO(), fsSize(), temps()]);
+    const [mem, net, disk, fsz, temp] = WIN
+      ? [await memInfo(), slow.net(), slow.disk(), slow.fs(), slow.temp()]
+      : await Promise.all([memInfo(), netStats(), diskIO(), fsSize(), temps()]);
     const cpu = cpuLoad();
     const physical = net.filter((n) => n.iface !== 'lo' && !/^(lo\d*|Loopback)/i.test(n.iface));
     return {

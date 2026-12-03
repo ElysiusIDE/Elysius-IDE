@@ -137,7 +137,7 @@ module.exports = (core) => {
       if (!isJs(program)) return startDap({ program, cwd, args, stopOnEntry });
       if (!WS) throw new Error('No WebSocket implementation available');
       const node = runtime || (core.hooks.window ? which('node') : process.execPath) || which('node');
-      if (!node) throw new Error('Node.js not found on PATH — install Node to debug JavaScript');
+      if (!node) throw new Error('Node.js not found on PATH. Install Node to debug JavaScript.');
       const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.NODE_OPTIONS;
       const child = spawn(node, ['--inspect-brk=127.0.0.1:0', program, ...args.map(String)], { cwd: cwd ? abs(cwd) : path.dirname(program), env });
       const id = next++;

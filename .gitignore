@@ -5,3 +5,6 @@ out/
 .DS_Store
 .wrangler/
 relay/.wrangler/
+
+# built by npm run build:tsnet
+main/bin/

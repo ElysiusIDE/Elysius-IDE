@@ -28,7 +28,7 @@ export function providerSelect(value, onChange) {
     const groups = [['cli', 'Your subscriptions (CLI)'], ['api', 'API keys']];
     for (const [kind, label] of groups) {
       const og = h('optgroup', { label });
-      for (const p of state.providers.filter((x) => x.kind === kind)) og.appendChild(h('option', { value: p.id }, `${p.available ? '●' : '○'} ${p.label}${p.available ? '' : p.kind === 'cli' ? ' — not installed' : ' — no key'}`));
+      for (const p of state.providers.filter((x) => x.kind === kind)) og.appendChild(h('option', { value: p.id }, `${p.available ? '●' : '○'} ${p.label}${p.available ? '' : p.kind === 'cli' ? ' (not installed)' : ' (no key)'}`));
       sel.appendChild(og);
     }
     sel.value = v;
@@ -54,8 +54,7 @@ export function accountsPanel({ onClose } = {}) {
     el.innerHTML = '<div class="empty"><span class="spin"></span></div>';
     try { await loadProviders(refresh); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     el.innerHTML = '';
-    el.append(h('div.hdr', 'SUBSCRIPTIONS — VENDOR CLIs', h('span.sp'), h('button.btn.ghost', { on: { click: () => render(true) } }, 'rescan')));
-    el.append(h('div.ag-note', 'Elysius IDE drives each vendor\'s own command-line agent, so it runs on your existing subscription. Install the CLI once, sign in once, and it appears here.'));
+    el.append(h('div.hdr', 'Subscriptions', h('span.sp'), h('button.btn.ghost', { on: { click: () => render(true) } }, 'rescan')));
     for (const p of state.providers.filter((x) => x.kind === 'cli')) {
       const row = h('div.ag-acct' + (p.available ? '.ok' : ''),
         h('div.ag-acct-main', h('b', p.label), h('span.c-dim', p.account), h('small', p.available ? `✓ ${p.detail}` : p.detail)),
@@ -65,16 +64,16 @@ export function accountsPanel({ onClose } = {}) {
             : h('button.btn', { title: 'Opens a terminal with the install command', on: { click: () => installHint(p) } }, 'Install…')));
       el.append(row);
     }
-    el.append(h('div.hdr', 'API KEYS'));
-    el.append(h('div.ag-note', state.keychain ? 'Keys are encrypted with your OS keychain and never leave the main process.' : 'No OS keychain is available: keys are kept in memory for this session only.'));
+    el.append(h('div.hdr', 'API keys'));
+    el.append(h('div.ag-note', state.keychain ? 'Stored encrypted on this computer.' : 'Keys are forgotten when you quit.'));
     for (const p of state.providers.filter((x) => x.kind === 'api')) {
       el.append(h('div.ag-acct' + (p.available ? '.ok' : ''),
         h('div.ag-acct-main', h('b', p.label), h('span.c-dim', p.account), h('small', `${p.available ? '✓ ' : ''}${p.detail} · model ${p.model || p.defaultModel}${p.baseURL ? ' · ' + p.baseURL : ''}`)),
         h('div.ag-acct-act',
           h('button.btn', { on: { click: () => editKey(p) } }, p.available ? 'Edit…' : 'Add key…'),
-          p.available ? h('button.btn.ghost', { on: { click: async () => { if (await confirm('Remove key', `Forget the ${p.label} key?`, { danger: true, ok: 'REMOVE' })) { await call('agent:clearKey', p.id).catch(fail); render(); } } } }, 'remove') : null)));
+          p.available ? h('button.btn.ghost', { on: { click: async () => { if (await confirm('Remove key', `Forget the ${p.label} key?`, { danger: true, ok: 'Remove' })) { await call('agent:clearKey', p.id).catch(fail); render(); } } } }, 'remove') : null)));
     }
-    if (onClose) el.append(h('div.toolbar', { style: { border: 0, background: 'none', padding: '12px 0' } }, h('button.btn.primary', { on: { click: onClose } }, 'DONE')));
+    if (onClose) el.append(h('div.toolbar', { style: { border: 0, background: 'none', padding: '12px 0' } }, h('button.btn.primary', { on: { click: onClose } }, 'Done')));
   }
   async function editKey(p) {
     const fields = [
@@ -96,7 +95,7 @@ export async function signIn(p) {
   try {
     const spec = await call('agent:loginSpec', p.id);
     await wm.open('terminal', { state: { cwd: project.root || undefined, shell: spec.shell, args: spec.args, title: spec.title } });
-    toast(spec.hint, 'info', 'SIGN IN', 7000);
+    toast(spec.hint, 'info', 'Sign in', 7000);
   } catch (e) { fail(e); }
 }
 function installHint(p) {
@@ -129,7 +128,7 @@ export function transcript({ onApprove, compact = false } = {}) {
   }
   function render(ev, restoring) {
     switch (ev.kind) {
-      case 'user': add(h('div.ag-msg.user', h('div.ag-who', 'YOU', h('span', time(ev.ts || Date.now()).slice(0, 5))), h('div.ag-txt', ev.text))); break;
+      case 'user': add(h('div.ag-msg.user', h('div.ag-who', 'You', h('span', time(ev.ts || Date.now()).slice(0, 5))), h('div.ag-txt', ev.text))); break;
       case 'text_delta': {
         if (restoring) return;
         if (!live) live = add(h('div.ag-msg.bot.streaming', h('div.ag-who', ev.who || 'AGENT'), h('div.ag-txt')));
@@ -155,16 +154,16 @@ export function transcript({ onApprove, compact = false } = {}) {
       }
       case 'status': add(h('div.ag-status', ev.text)); break;
       case 'error': add(h('div.ag-err', ev.text)); live = null; break;
-      case 'review_ok': add(h('div.ag-review.ok', h('b', '✓ APPROVED'), h('div', { html: md(ev.text) }))); break;
-      case 'review_fix': add(h('div.ag-review.fix', h('b', '↺ CHANGES REQUESTED'), h('div', { html: md(ev.text) }))); break;
+      case 'review_ok': add(h('div.ag-review.ok', h('b', 'Approved'), h('div', { html: md(ev.text) }))); break;
+      case 'review_fix': add(h('div.ag-review.fix', h('b', 'Changes requested'), h('div', { html: md(ev.text) }))); break;
       case 'approval': {
         if (restoring) { add(h('div.ag-status', `command approval requested: ${ev.command}`)); break; }
         const box = add(h('div.ag-approve', h('div', h('b', 'Run this command?')), h('pre', ev.command)));
-        const done = (allow) => { box.querySelector('.ag-btns').replaceWith(h('div.c-dim', allow === 'all' ? 'allowed — and all later commands in this conversation' : allow ? 'allowed' : 'denied')); onApprove && onApprove(ev.id, allow); };
+        const done = (allow) => { box.querySelector('.ag-btns').replaceWith(h('div.c-dim', allow === 'all' ? 'allowed for this conversation' : allow ? 'allowed' : 'denied')); onApprove && onApprove(ev.id, allow); };
         box.append(h('div.ag-btns',
-          h('button.btn.primary', { on: { click: () => done(true) } }, 'ALLOW'),
-          h('button.btn', { title: 'Allow this and every later command in this conversation without asking', on: { click: () => done('all') } }, 'ALLOW ALL'),
-          h('button.btn.danger', { on: { click: () => done(false) } }, 'DENY')));
+          h('button.btn.primary', { on: { click: () => done(true) } }, 'Allow'),
+          h('button.btn', { title: 'Allow this and every later command in this conversation without asking', on: { click: () => done('all') } }, 'Allow all'),
+          h('button.btn.danger', { on: { click: () => done(false) } }, 'Deny')));
         break;
       }
       default: return;
@@ -188,9 +187,9 @@ const STATUS = { A: ['added', 'c-acc'], M: ['modified', 'c-amber'], D: ['deleted
  */
 export function changesPanel(api) {
   const el = h('div.ag-changes');
-  const head = h('div.hdr', 'PROPOSED CHANGES', h('span.cnt.c-acc'), h('span.sp'));
+  const head = h('div.hdr', 'Changes', h('span.cnt.c-acc'), h('span.sp'));
   const body = h('div.ag-ch-list.scroll');
-  const acceptAll = h('button.btn.primary', { on: { click: () => doAccept(files.filter(pending).map((f) => f.path)) } }, 'ACCEPT ALL');
+  const acceptAll = h('button.btn.primary', { on: { click: () => doAccept(files.filter(pending).map((f) => f.path)) } }, 'Accept all');
   const rejectAll = h('button.btn.ghost', { on: { click: () => doReject(files.filter(pending).map((f) => f.path)) } }, 'reject all');
   head.append(rejectAll, acceptAll);
   el.append(head, body);
@@ -204,7 +203,7 @@ export function changesPanel(api) {
     const conflicts = res.filter((r) => r.conflict).map((r) => r.path);
     const errors = res.filter((r) => r.error);
     const applied = res.filter((r) => r.applied).length;
-    if (applied) toast(`${applied} file${applied > 1 ? 's' : ''} applied to the project`, 'info', 'CHANGES APPLIED');
+    if (applied) toast(`${applied} file${applied > 1 ? 's' : ''} applied to the project`, 'info', 'Changes applied');
     for (const e of errors) toast(`${e.path}: ${e.error}`, 'error');
     if (conflicts.length && await confirm('Files changed meanwhile', `You edited ${conflicts.join(', ')} after the agent started. Overwrite your version with the agent's?`, { danger: true, ok: 'OVERWRITE' })) {
       await doAccept(conflicts, true);

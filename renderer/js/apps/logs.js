@@ -15,7 +15,7 @@ export default {
     const filterInp = h('input.inp', { placeholder: 'filter…', style: { flex: 1 } });
     const reBtn = h('button.btn.icon', { title: 'Regex', on: { click: () => { regex = !regex; reBtn.classList.toggle('on', regex); render(); } } }, '.*');
     const lvlSel = h('select.inp', ['all', 'error', 'warn+', 'info+'].map((v) => h('option', { value: v, selected: v === lvl }, v)));
-    const followBtn = h('button.btn.on', { on: { click: () => { follow = !follow; followBtn.classList.toggle('on', follow); if (follow) out.scrollTop = 1e9; } } }, 'FOLLOW');
+    const followBtn = h('button.btn.on', { on: { click: () => { follow = !follow; followBtn.classList.toggle('on', follow); if (follow) out.scrollTop = 1e9; } } }, 'Follow');
     const out = h('div.log-out.fill.scroll.sel-text');
     const foot = h('div.toolbar.pr-foot');
     win.body.append(h('div.toolbar', srcBtn, filterInp, reBtn, lvlSel, followBtn, h('button.btn.ghost', { on: { click: () => { lines = []; render(); } } }, 'CLEAR')), out, foot);
@@ -60,10 +60,10 @@ export default {
       if (tailId) { call('logs:untail', tailId).catch(() => {}); tailId = null; }
       src = file; lines = [];
       if (file) {
-        try { const r = await call('logs:tail', file); tailId = r.id; } catch (e) { fail(e, 'TAIL'); src = null; }
+        try { const r = await call('logs:tail', file); tailId = r.id; } catch (e) { fail(e, 'Tail'); src = null; }
       }
       if (!src) { const l = await call('app:logs'); lines = l.map((e) => `${time(e.ts)} ${e.level.toUpperCase().padEnd(5)} [${e.source}] ${e.message}`); }
-      srcBtn.textContent = src ? basename(src) : 'ELYSIUS IDE LOG';
+      srcBtn.textContent = src ? basename(src) : 'Elysius IDE log';
       win.setSub(src || 'internal');
       render(); win.save();
     }
@@ -79,8 +79,8 @@ export default {
           try { f = await call('fs:pickFile', 'Open log file'); } catch { f = await prompt('Log file path', project.root || '', { select: false }); }
           if (f) setSource(f);
         } },
-        ...(found.system.length ? ['-', { header: 'SYSTEM' }, ...found.system.map((f) => ({ label: f, check: f === src, action: () => setSource(f) }))] : []),
-        ...(found.project.length ? ['-', { header: 'PROJECT' }, ...found.project.slice(0, 30).map((f) => ({ label: f.name, check: f.path === src, action: () => setSource(f.path) }))] : [])
+        ...(found.system.length ? ['-', { header: 'System' }, ...found.system.map((f) => ({ label: f, check: f === src, action: () => setSource(f) }))] : []),
+        ...(found.project.length ? ['-', { header: 'Project' }, ...found.project.slice(0, 30).map((f) => ({ label: f.name, check: f.path === src, action: () => setSource(f.path) }))] : [])
       ]);
     }
 

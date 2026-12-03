@@ -12,15 +12,15 @@ export default {
     let selPid = null; let paused = false; let tree = !!state.tree; let mine = !!state.mine;
     const filterInp = h('input.inp', { placeholder: 'filter name / pid / user / command…', value: filter, style: { flex: 1 } });
     const pauseBtn = h('button.btn', { on: { click: () => { paused = !paused; pauseBtn.classList.toggle('on', paused); pauseBtn.textContent = paused ? 'RESUME' : 'PAUSE'; } } }, 'PAUSE');
-    const treeBtn = h('button.btn' + (tree ? '.on' : ''), { on: { click: () => { tree = !tree; treeBtn.classList.toggle('on', tree); render(); win.save(); } } }, 'TREE');
-    const mineBtn = h('button.btn' + (mine ? '.on' : ''), { on: { click: () => { mine = !mine; mineBtn.classList.toggle('on', mine); render(); win.save(); } } }, 'MINE');
-    const killBtn = h('button.btn.danger', { disabled: true, on: { click: () => kill('SIGTERM') } }, 'TERMINATE');
+    const treeBtn = h('button.btn' + (tree ? '.on' : ''), { on: { click: () => { tree = !tree; treeBtn.classList.toggle('on', tree); render(); win.save(); } } }, 'Tree');
+    const mineBtn = h('button.btn' + (mine ? '.on' : ''), { on: { click: () => { mine = !mine; mineBtn.classList.toggle('on', mine); render(); win.save(); } } }, 'Mine');
+    const killBtn = h('button.btn.danger', { disabled: true, on: { click: () => kill('SIGTERM') } }, 'Terminate');
     const stats = h('span.c-dim');
     const table = h('div.fill.scroll');
     const detail = h('div.pr-detail');
     win.body.append(h('div.toolbar', filterInp, treeBtn, mineBtn, pauseBtn, killBtn), table, detail, h('div.toolbar.pr-foot', stats));
 
-    const cols = [['pid', 'PID', 'num'], ['name', 'NAME'], ['user', 'USER'], ['cpu', 'CPU%', 'num'], ['mem', 'MEM%', 'num'], ['rss', 'RSS', 'num'], ['threads', 'THR', 'num'], ['state', 'S'], ['command', 'COMMAND']];
+    const cols = [['pid', 'PID', 'num'], ['name', 'Name'], ['user', 'User'], ['cpu', 'CPU%', 'num'], ['mem', 'MEM%', 'num'], ['rss', 'RSS', 'num'], ['threads', 'THR', 'num'], ['state', 'S'], ['command', 'Command']];
 
     function rowsSorted() {
       const me = data && data.procs.find((p) => p.pid === data.self);
@@ -46,7 +46,7 @@ export default {
         <td class="num c-dim">${p.threads ?? ''}</td><td class="${/^R/.test(p.state) ? 'c-acc' : /^Z/.test(p.state) ? 'c-red' : 'c-dim'}">${esc(p.state)}</td><td class="c-dim cmd" title="${esc(p.command)}">${esc(p.command)}</td></tr>`).join('')}</table>`;
       table.scrollTop = sc;
       const cpuTotal = data.procs.reduce((a, p) => a + p.cpu, 0);
-      stats.textContent = `${data.total} processes · ${data.running} running · Σcpu ${cpuTotal.toFixed(0)}% · showing ${Math.min(rows.length, 1500)}${paused ? ' · PAUSED' : ''}`;
+      stats.textContent = `${data.total} processes · ${data.running} running · Σcpu ${cpuTotal.toFixed(0)}% · showing ${Math.min(rows.length, 1500)}${paused ? ' · paused' : ''}`;
       killBtn.disabled = !selPid;
     }
 
@@ -92,8 +92,8 @@ export default {
     async function kill(sig) {
       const p = data && data.procs.find((x) => x.pid === selPid); if (!p) return;
       const destructive = sig === 'SIGKILL' || sig === 'SIGTERM';
-      if (destructive && !(await confirm(sig === 'SIGKILL' ? 'Kill process' : 'Terminate process', `Send ${sig} to ${p.name} (pid ${p.pid}, user ${p.user})?\n${p.command.slice(0, 200)}${sig === 'SIGKILL' ? '\n\nSIGKILL cannot be caught — unsaved work in that process will be lost.' : ''}`, { danger: true, ok: sig }))) return;
-      try { await call('proc:kill', p.pid, sig); toast(`${sig} → ${p.name} (${p.pid})`); pollH.now(); } catch (e) { fail(e, 'SIGNAL'); }
+      if (destructive && !(await confirm(sig === 'SIGKILL' ? 'Kill process' : 'Terminate process', `Send ${sig} to ${p.name} (pid ${p.pid}, user ${p.user})?\n${p.command.slice(0, 200)}${sig === 'SIGKILL' ? '\n\nSIGKILL cannot be caught. Unsaved work will be lost.' : ''}`, { danger: true, ok: sig }))) return;
+      try { await call('proc:kill', p.pid, sig); toast(`${sig} → ${p.name} (${p.pid})`); pollH.now(); } catch (e) { fail(e, 'Signal'); }
     }
 
     table.tabIndex = 0;

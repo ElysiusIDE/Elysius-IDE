@@ -15,7 +15,7 @@ export default {
     const inc = h('input.inp', { placeholder: 'include  e.g. src/**, *.ts', value: state.include || '', spellcheck: false });
     const exc = h('input.inp', { placeholder: 'exclude  e.g. *.min.js, dist', value: state.exclude || '', spellcheck: false });
     const tog = (k, label, title) => { const b = h('button.btn.icon' + (opt[k] ? '.on' : ''), { title, on: { click: () => { opt[k] = !opt[k]; b.classList.toggle('on', opt[k]); go(); } } }, label); return b; };
-    const repBtn = h('button.btn.danger', { on: { click: replaceAll }, disabled: true }, 'REPLACE ALL');
+    const repBtn = h('button.btn.danger', { on: { click: replaceAll }, disabled: true }, 'Replace all');
     const summary = h('div.search-sum.c-dim');
     const results = h('div.fill.scroll.search-res');
     win.body.append(h('div.search-form',
@@ -65,8 +65,8 @@ export default {
     async function replaceAll() {
       if (!last || !last.results.length) return;
       const files = [...new Set(last.results.map((r) => r.file))];
-      if (!(await confirm('Replace across project', `Replace ${last.results.length} match(es) of\n  ${q.value}\nwith\n  ${rep.value}\nin ${files.length} file(s)?\n\nFiles are rewritten on disk. Use git to review or revert.`, { danger: true, ok: 'REPLACE' }))) return;
-      try { const r = await call('search:replace', { files, query: q.value, replacement: rep.value, ...opt }); toast(`${r.replacements} replacements in ${r.files} files`, 'info', 'REPLACED'); go(); } catch (e) { fail(e); }
+      if (!(await confirm('Replace across project', `Replace ${last.results.length} match(es) of\n  ${q.value}\nwith\n  ${rep.value}\nin ${files.length} file(s)?\n\nFiles are rewritten on disk. Use git to review or revert.`, { danger: true, ok: 'Replace' }))) return;
+      try { const r = await call('search:replace', { files, query: q.value, replacement: rep.value, ...opt }); toast(`${r.replacements} replacements in ${r.files} files`, 'info', 'Replaced'); go(); } catch (e) { fail(e); }
     }
     const dgo = debounce(go, 280);
     [q, inc, exc].forEach((i) => i.addEventListener('input', dgo));

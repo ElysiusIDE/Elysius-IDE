@@ -16,6 +16,11 @@ try { Hyperswarm = require('hyperswarm'); } catch { /* optional: same-network on
 const P2P_ENABLED = () => !!Hyperswarm && process.env.PHANTOM_P2P !== '0';
 const P2P_TIMEOUT = Number(process.env.PHANTOM_P2P_TIMEOUT) || 30000;
 const tailscale = require('../tailscale');
+const tsbuiltin = require('../tsbuiltin');
+const tls = require('tls');
+const fsp = require('fs').promises;
+// Addresses published with Tailscale Funnel are reached with ordinary TLS (guests need no Tailscale).
+const isFunnelHost = (h) => /\.ts\.net$/i.test(h);
 const dgram = require('dgram');
 const { run } = require('../util');
 const os = require('os');
@@ -23,8 +28,8 @@ const crypto = require('crypto');
 const path = require('path');
 const { TextOperation, OTServer } = require(path.join(__dirname, '..', '..', 'renderer', 'js', 'shared', 'ot.js'));
 
-const DEFAULT_PORT = 7457;
-const DISCOVERY_PORT = 7458; // UDP: guests broadcast a probe, hosts answer with name + TCP port (never the code)
+const DEFAULT_PORT = Number(process.env.ELYSIUS_COLLAB_PORT) || 7457; // overridable so tests do not clash with a running copy
+const DISCOVERY_PORT = DEFAULT_PORT + 1; // UDP: guests broadcast a probe, hosts answer with name + TCP port (never the code)
 const PROBE = 'PHANTOM-DISCOVER-1';
 const FAIL_LIMIT = 5; const FAIL_WINDOW = 60 * 1000;
 const MAX_FRAME = 24 * 1024 * 1024;
@@ -225,7 +230,7 @@ function parseTargets(text) {
     if (!raw) continue;
     const m = /^(?:\[([^\]]+)\]|([^:\s[\]]+))(?::(\d+))?$/.exec(raw.trim());
     if (!m) throw new Error(`"${raw}" is not an address. It should look like 192.168.1.20 or 192.168.1.20:7457`);
-    const host = m[1] || m[2]; const port = Number(m[3]) || DEFAULT_PORT;
+    const host = m[1] || m[2]; const port = Number(m[3]) || (isFunnelHost(host) ? 443 : DEFAULT_PORT);
     if (port < 1 || port > 65535) throw new Error(`Bad port in "${raw}"`);
     if (/^169\.254\./.test(host)) continue; // link-local: can never work, skip it
     const k = host + ':' + port; if (!seen.has(k)) { seen.add(k); out.push({ host, port }); }
@@ -251,9 +256,10 @@ function connectFirst(targets, timeoutMs) {
       reject(new Error(`Could not reach the host (${parts.join('; ')}). ${hint}`));
     }
     for (const t of targets) {
-      const sock = net.connect({ host: t.host, port: t.port });
+      const secure = isFunnelHost(t.host);
+      const sock = secure ? tls.connect({ host: t.host, port: t.port, servername: t.host }) : net.connect({ host: t.host, port: t.port });
       socks.push(sock);
-      sock.once('connect', () => { results.set(t, 'ok'); finish({ socket: sock, host: t.host, port: t.port }); });
+      sock.once(secure ? 'secureConnect' : 'connect', () => { results.set(t, 'ok'); finish({ socket: sock, host: t.host, port: t.port }); });
       sock.once('error', (e) => {
         results.set(t, e.code === 'ECONNREFUSED' ? 'refused the connection' : e.code === 'ENOTFOUND' ? 'unknown host name' : (e.code === 'EHOSTUNREACH' || e.code === 'ENETUNREACH') ? 'unreachable from this network' : e.code === 'ETIMEDOUT' ? 'no answer' : e.message);
         if (targets.every((x) => results.has(x))) finish(null);
@@ -370,9 +376,46 @@ module.exports = (core) => {
     }
   }
 
-  function acceptSocket(socket) {
+  /** Connections arriving through the built-in Tailscale: a first line names the real source. */
+  function acceptFunnel(socket) {
+    let head = Buffer.alloc(0);
+    socket.on('error', () => {});
+    const timer = setTimeout(() => socket.destroy(), 10000);
+    const onData = (d) => {
+      head = Buffer.concat([head, d]);
+      const i = head.indexOf(10);
+      if (i < 0) { if (head.length > 200) socket.destroy(); return; }
+      clearTimeout(timer); socket.removeListener('data', onData); socket.pause();
+      const m = /^PROXY (\S{1,64})$/.exec(head.subarray(0, i).toString('utf8'));
+      const rest = head.subarray(i + 1);
+      if (!m || !s || s.role !== 'host') { socket.destroy(); return; }
+      if (rest.length) socket.unshift(rest);
+      acceptSocket(socket, m[1]);
+      socket.resume();
+    };
+    socket.on('data', onData);
+  }
+
+  /** Publish the session with the built-in Tailscale (no installation needed anywhere). */
+  async function startFunnel(sess) {
+    const srv = net.createServer(acceptFunnel);
+    await new Promise((resolve, reject) => { srv.once('error', reject); srv.listen(0, '127.0.0.1', resolve); });
+    if (s !== sess) { srv.close(); return; }
+    sess.funnelServer = srv;
+    sess.funnel = tsbuiltin.start({
+      stateDir: path.join(core.dataDir, 'tsnet'), forward: `127.0.0.1:${srv.address().port}`,
+      onState: (st) => {
+        if (s !== sess) return;
+        const was = sess.funnelState.state;
+        sess.funnelState = st; toUI({ type: 'funnel', funnel: st });
+        if (st.state === 'ready' && was !== 'ready') core.event('COLLAB', `reachable through built-in Tailscale at ${st.name}`);
+      }
+    });
+  }
+
+  function acceptSocket(socket, from) {
     // TCP sockets have remoteAddress; peer-to-peer streams expose the UDP endpoint on rawStream.
-    const ip = socket.remoteAddress || (socket.rawStream && socket.rawStream.remoteHost) || 'p2p';
+    const ip = from || socket.remoteAddress || (socket.rawStream && socket.rawStream.remoteHost) || 'p2p';
     socket.on('error', () => {});
     const f0 = s.fails.get(ip);
     if (f0 && f0.n >= FAIL_LIMIT && Date.now() - f0.t < FAIL_WINDOW) { socket.destroy(); return; }
@@ -465,6 +508,8 @@ module.exports = (core) => {
       try { if (cur.server) cur.server.close(); } catch { /* closed */ }
       try { if (cur.udp) cur.udp.close(); } catch { /* closed */ }
       if (cur.tsTimer) clearInterval(cur.tsTimer);
+      if (cur.funnel) cur.funnel.stop();
+      try { if (cur.funnelServer) cur.funnelServer.close(); } catch { /* closed */ }
     } else if (cur.socket) { cur.closing = true; cur.socket.end(); }
     // Give the goodbye frames a moment to flush before tearing the DHT node down.
     if (cur.swarm) setTimeout(() => cur.swarm.destroy().catch(() => {}), 300);
@@ -473,7 +518,7 @@ module.exports = (core) => {
   }
 
   return {
-    'collab:host': async ({ name, port, p2p = true } = {}) => {
+    'collab:host': async ({ name, port, p2p = true, funnel = true } = {}) => {
       if (s) throw new Error('Already in a collaboration session');
       const code = newCode();
       const p = Number(port) || DEFAULT_PORT;
@@ -483,7 +528,7 @@ module.exports = (core) => {
       let server = net.createServer();
       try {
         await new Promise((resolve, reject) => {
-          server.once('error', (e) => reject(new Error(e.code === 'EADDRINUSE' ? `Port ${p} is already in use — pick another` : e.message)));
+          server.once('error', (e) => reject(new Error(e.code === 'EADDRINUSE' ? `Port ${p} is already in use. Pick another.` : e.message)));
           server.listen(p, '0.0.0.0', resolve);
         });
       } catch (e) {
@@ -512,8 +557,10 @@ module.exports = (core) => {
         if (sess.tsTimer.unref) sess.tsTimer.unref();
         if (s.ts.running) core.event('COLLAB', `reachable on Tailscale at ${s.ts.ip}:${s.port}`);
       }
+      s.funnelState = { state: funnel && p2p ? (tsbuiltin.binary() ? 'starting' : 'unavailable') : 'off' };
+      if (s.funnelState.state === 'starting') await startFunnel(s).catch((e) => { s.funnelState = { state: 'failed', message: e.message }; });
       core.event('COLLAB', `hosting${server ? ` on port ${p}` : ''}${useP2P ? ' + internet' : ''}`);
-      return { role: 'host', code, port: s.port, p2p: s.p2p, tailscale: publicTs(s.ts, s.port), addresses: lanAddresses(), me: peerInfo(s.me), peers: peerList(), docs: [], firewall: await firewallStatus().catch(() => ({ supported: false })) };
+      return { role: 'host', code, port: s.port, p2p: s.p2p, tailscale: publicTs(s.ts, s.port), funnel: s.funnelState, addresses: lanAddresses(), me: peerInfo(s.me), peers: peerList(), docs: [], firewall: await firewallStatus().catch(() => ({ supported: false })) };
     },
 
     'collab:join': async ({ address, code, name, p2p = true } = {}) => {
@@ -525,10 +572,10 @@ module.exports = (core) => {
       const key = deriveKey(code);
       const myName = cleanName(name, os.userInfo().username);
       const ts = targets.length ? null : await tailscale.status();
-      if (!targets.length && !useP2P && !(ts && ts.running)) throw new Error(ts && !ts.running ? ts.reason : 'Internet joining is unavailable in this build — type the host\'s address');
+      if (!targets.length && !useP2P && !(ts && ts.running)) throw new Error(ts && !ts.running ? ts.reason : 'Internet joining is unavailable in this build. Type the host\'s address');
       const attempts = [];
       let swarm = null;
-      if (targets.length) attempts.push(connectFirst(targets, 8000).then((r) => ({ ...r, via: 'lan' })));
+      if (targets.length) attempts.push(connectFirst(targets, targets.some((t) => isFunnelHost(t.host)) ? 25000 : 8000).then((r) => ({ ...r, via: isFunnelHost(r.host) ? 'funnel' : 'lan' })));
       if (ts && ts.running) attempts.push(tailnetConnect(ts, key, myName, 9000, toUI));
       if (useP2P) { swarm = new Hyperswarm(); attempts.push(p2pConnect(swarm, deriveTopic(code), P2P_TIMEOUT)); }
       let picked;
@@ -540,7 +587,7 @@ module.exports = (core) => {
       const { socket, host, port, via } = picked;
       if (swarm && via !== 'p2p') { swarm.destroy().catch(() => {}); swarm = null; }
       if (socket.setNoDelay) { socket.setNoDelay(true); socket.setKeepAlive(true, 15000); }
-      const where = via === 'p2p' ? 'the host' : `${host}:${port}`;
+      const where = via === 'p2p' || via === 'funnel' ? 'the host' : `${host}:${port}`;
       // Over Tailscale the greeting already happened (that is how the right computer was found).
       const welcome = picked.welcome || await new Promise((resolve, reject) => {
         const timer = setTimeout(() => { socket.destroy(); reject(new Error(`${where} accepted the connection but never answered. Is it a Elysius IDE session?`)); }, 10000);
@@ -550,7 +597,7 @@ module.exports = (core) => {
         socket.write(seal(key, { type: 'hello', name: myName, v: 1 }));
       }).catch((e) => { if (swarm) swarm.destroy().catch(() => {}); throw e; });
       socket.removeAllListeners('close'); socket.removeAllListeners('error');
-      const hostStr = via === 'p2p' ? 'internet (peer-to-peer)' : via === 'tailscale' ? `Tailscale (${host})` : host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`;
+      const hostStr = via === 'funnel' ? `Tailscale link (${host})` : via === 'p2p' ? 'internet (peer-to-peer)' : via === 'tailscale' ? `Tailscale (${host})` : host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`;
       s = { role: 'guest', key, socket, swarm, via, me: welcome.me, hostAddress: hostStr };
       socket.on('error', () => {});
       socket.on('close', () => {
@@ -593,6 +640,12 @@ module.exports = (core) => {
 
     'collab:firewall': async () => firewallStatus(),
     'collab:tailscale': async () => publicTs(await tailscale.status(), null),
+    /** Sign the built-in Tailscale out (forget the stored sign-in). */
+    'collab:funnelForget': async () => {
+      if (s) throw new Error('End the session first');
+      await fsp.rm(path.join(core.dataDir, 'tsnet'), { recursive: true, force: true });
+      return true;
+    },
     'collab:allowFirewall': async () => allowFirewall(),
     'collab:addresses': async () => lanAddresses(),
 
@@ -608,7 +661,7 @@ module.exports = (core) => {
 
     'collab:status': async () => {
       if (!s) return { role: null };
-      if (s.role === 'host') return { role: 'host', code: s.code, port: s.port, p2p: s.p2p, tailscale: publicTs(s.ts, s.port), addresses: lanAddresses(), me: peerInfo(s.me), peers: peerList(), docs: docList(), firewall: await firewallStatus().catch(() => ({ supported: false })) };
+      if (s.role === 'host') return { role: 'host', code: s.code, port: s.port, p2p: s.p2p, tailscale: publicTs(s.ts, s.port), funnel: s.funnelState, addresses: lanAddresses(), me: peerInfo(s.me), peers: peerList(), docs: docList(), firewall: await firewallStatus().catch(() => ({ supported: false })) };
       return { role: 'guest', host: s.hostAddress, me: s.me };
     }
   };

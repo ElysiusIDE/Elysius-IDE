@@ -35,6 +35,8 @@ module.exports = (core) => {
       await core.hooks.openExternal(url);
       return true;
     },
+    'app:gpu': async () => (core.hooks.gpu ? core.hooks.gpu() : null),
+    'app:gpuReset': async () => { if (core.hooks.gpuReset) core.hooks.gpuReset(); return true; },
     'app:logs': async () => core.logs(),
     // Pop-out windows: a tool in its own window that keeps working when the main window is closed.
     'app:popout': async (spec) => {

@@ -21,7 +21,7 @@ export default {
       tasks = await call('tasks:detect', project.root).catch(() => []);
       const groups = {};
       for (const t of tasks) (groups[t.group] = groups[t.group] || []).push(t);
-      list.appendChild(h('div.toolbar', h('button.btn', { on: { click: custom } }, '+ CUSTOM'), h('span.sp'), h('button.btn.ghost', { on: { click: detect } }, '⟳')));
+      list.appendChild(h('div.toolbar', h('button.btn', { on: { click: custom } }, '+ Custom'), h('span.sp'), h('button.btn.ghost', { on: { click: detect } }, '⟳')));
       for (const t of state.custom || []) (groups.custom = groups.custom || []).push(t);
       for (const [g, ts] of Object.entries(groups)) {
         list.appendChild(h('div.hdr', g));
@@ -64,7 +64,7 @@ export default {
       if (!sel) { out.innerHTML = '<span class="c-mute">double-click a task to run it. Output, timing, errors and warnings stream here.</span>'; return; }
       head.append(h('b', sel.task.name), h('span.c-dim', sel.task.command), h('span.sp'), h('span.c-dim', `started ${time(sel.started).slice(0, 8)}`));
       if (sel.status === 'running') head.appendChild(h('button.btn.danger', { on: { click: () => call('tasks:kill', sel.runId) } }, '■ STOP'));
-      else head.appendChild(h('button.btn', { on: { click: () => runTask(sel.task) } }, '↻ RERUN'));
+      else head.appendChild(h('button.btn', { on: { click: () => runTask(sel.task) } }, 'Run again'));
       if (full) { out.innerHTML = ansiToHtml(sel.out.slice(-400000)); out.scrollTop = out.scrollHeight; }
     }
     offs.push(on('tasks:output', (p) => {

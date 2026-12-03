@@ -41,7 +41,7 @@ export default {
     }
 
     async function render() {
-      if (!root) { list.innerHTML = ''; list.appendChild(h('div.empty', h('div', h('b', 'NO PROJECT'), h('button.btn.primary', { style: { marginTop: '10px' }, on: { click: pickProject } }, 'OPEN FOLDER')))); return; }
+      if (!root) { list.innerHTML = ''; list.appendChild(h('div.empty', h('div', h('b', 'No folder open'), h('button.btn.primary', { style: { marginTop: '10px' }, on: { click: pickProject } }, 'Open folder')))); return; }
       const frag = document.createDocumentFragment();
       const q = filter.toLowerCase();
       const walk = async (dir, depth) => {
@@ -157,7 +157,7 @@ export default {
       try { await call('fs:rename', p, join(dirname(p), n.trim())); cache.clear(); render(); } catch (e) { fail(e); }
     }
     async function trashItem(p) {
-      if (!(await confirm('Move to trash', `Move "${basename(p)}" to the system trash?\n${p}\n\nYou can restore it from the trash.`, { danger: true, ok: 'TRASH' }))) return;
+      if (!(await confirm('Move to trash', `Move "${basename(p)}" to the system trash?\n${p}\n\nYou can restore it from the trash.`, { danger: true, ok: 'Move to bin' }))) return;
       try { await call('fs:trash', p); cache.clear(); sel = null; render(); toast(`${basename(p)} moved to trash`); } catch (e) { fail(e); }
     }
 

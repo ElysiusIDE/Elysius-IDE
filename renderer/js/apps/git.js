@@ -32,14 +32,14 @@ export default {
     const actions = h('div.toolbar',
       branchBtn, syncInfo, h('span.sp'),
       h('button.btn.ghost.icon', { title: 'Fetch', html: icon('refresh'), on: { click: () => netOp('fetch') } }),
-      h('button.btn.ghost', { title: 'Pull (fast-forward only)', on: { click: () => netOp('pull') }, html: icon('down') + 'PULL' }),
-      h('button.btn.ghost', { title: 'Push', on: { click: () => netOp('push') }, html: icon('up') + 'PUSH' }),
+      h('button.btn.ghost', { title: 'Pull (fast-forward only)', on: { click: () => netOp('pull') }, html: icon('down') + 'Pull' }),
+      h('button.btn.ghost', { title: 'Push', on: { click: () => netOp('push') }, html: icon('up') + 'Push' }),
       h('button.btn.ghost.icon', { title: 'More', html: icon('chev'), on: { click: moreMenu } })
     );
     const changes = h('div.git-changes.scroll.fill');
     const msg = h('textarea.inp.git-msg', { placeholder: 'commit message  (Ctrl+Enter to commit)', rows: 3, spellcheck: false });
     const amend = h('input', { type: 'checkbox' });
-    const commitBtn = h('button.btn.primary', { on: { click: commit } }, 'COMMIT');
+    const commitBtn = h('button.btn.primary', { on: { click: commit } }, 'Commit');
     const left = h('div.git-left.split-v', actions, changes, h('div.git-commit', msg, h('div.toolbar', h('label.chk', amend, 'amend'), h('span.sp'), commitBtn)));
     const tabs = h('div.tabs');
     const view = h('div.fill.scroll.git-view.sel-text');
@@ -53,10 +53,10 @@ export default {
     const root = () => project.gitRoot;
 
     async function refresh() {
-      if (!project.root) { changes.innerHTML = '<div class="empty"><div><b>NO PROJECT</b></div></div>'; return; }
+      if (!project.root) { changes.innerHTML = '<div class="empty"><div><b>No folder open</b></div></div>'; return; }
       if (!root()) {
-        changes.innerHTML = ''; changes.appendChild(h('div.empty', h('div', h('b', 'NOT A GIT REPOSITORY'), h('button.btn.primary', { style: { marginTop: '10px' }, on: { click: async () => { await call('git:init', project.root); await refreshGit(); refresh(); } } }, 'GIT INIT'))));
-        view.innerHTML = ''; branchBtn.textContent = '—'; return;
+        changes.innerHTML = ''; changes.appendChild(h('div.empty', h('div', h('b', 'Not a git repository'), h('button.btn.primary', { style: { marginTop: '10px' }, on: { click: async () => { await call('git:init', project.root); await refreshGit(); refresh(); } } }, 'Create repository'))));
+        view.innerHTML = ''; branchBtn.textContent = '-'; return;
       }
       try { st = await call('git:status', root()); } catch (e) { changes.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
       branchBtn.innerHTML = `${icon('branch')} ${esc(st.branch || '?')}`;
@@ -94,24 +94,24 @@ export default {
       };
       const sc = changes.scrollTop;
       changes.innerHTML = '';
-      if (!st.files.length) changes.appendChild(h('div.empty', { html: '<div><b>WORKING TREE CLEAN</b>nothing to commit</div>' }));
-      else { if (staged.length) changes.appendChild(sect('STAGED', staged, true)); if (unstaged.length) changes.appendChild(sect('CHANGES', unstaged, false)); }
+      if (!st.files.length) changes.appendChild(h('div.empty', { html: '<div><b>Nothing to commit</b>nothing to commit</div>' }));
+      else { if (staged.length) changes.appendChild(sect('Staged', staged, true)); if (unstaged.length) changes.appendChild(sect('Changes', unstaged, false)); }
       changes.scrollTop = sc;
-      commitBtn.textContent = staged.length ? `COMMIT ${staged.length}` : 'COMMIT';
+      commitBtn.textContent = staged.length ? `COMMIT ${staged.length}` : 'Commit';
       if (tab === 'log') showLog(); else if (tab === 'branches') showBranches(); else if (selected) showDiff();
     }
-    const refreshSel = () => changes.querySelectorAll('.git-file').forEach((r) => r.classList.toggle('sel', r.title === (selected && selected.path) && r.closest('.git-sect').firstChild.textContent.startsWith(selected.staged ? 'STAGED' : 'CHANGES')));
+    const refreshSel = () => changes.querySelectorAll('.git-file').forEach((r) => r.classList.toggle('sel', r.title === (selected && selected.path) && r.closest('.git-sect').firstChild.textContent.startsWith(selected.staged ? 'Staged' : 'Changes')));
 
     async function op(kind, files) { try { await call('git:' + kind, root(), files); await refresh(); } catch (e) { fail(e, 'GIT'); } }
     async function discard(f) {
-      const ok = await confirm(f.untracked ? 'Delete untracked file' : 'Discard changes', f.untracked ? `Permanently delete "${f.path}"? It is not tracked by git, so this cannot be undone.` : `Discard all unstaged changes to "${f.path}"? This cannot be undone.`, { danger: true, ok: f.untracked ? 'DELETE' : 'DISCARD' });
+      const ok = await confirm(f.untracked ? 'Delete untracked file' : 'Discard changes', f.untracked ? `Permanently delete "${f.path}"? It is not tracked by git, so this cannot be undone.` : `Discard all unstaged changes to "${f.path}"? This cannot be undone.`, { danger: true, ok: f.untracked ? 'DELETE' : 'Discard' });
       if (!ok) return;
       try { await call(f.untracked ? 'git:clean' : 'git:discard', root(), [f.path]); await refresh(); } catch (e) { fail(e); }
     }
     async function commit() {
       if (!msg.value.trim()) { toast('write a commit message first', 'warn'); msg.focus(); return; }
-      if (!st || (!st.files.some((f) => f.staged) && !amend.checked)) { toast('nothing staged — stage files first', 'warn'); return; }
-      try { const out = await call('git:commit', root(), msg.value, amend.checked); msg.value = ''; amend.checked = false; toast(out.split('\n')[0], 'info', 'COMMITTED'); await refresh(); refreshGit(); } catch (e) { fail(e, 'COMMIT'); }
+      if (!st || (!st.files.some((f) => f.staged) && !amend.checked)) { toast('Stage some files first', 'warn'); return; }
+      try { const out = await call('git:commit', root(), msg.value, amend.checked); msg.value = ''; amend.checked = false; toast(out.split('\n')[0], 'info', 'Committed'); await refresh(); refreshGit(); } catch (e) { fail(e, 'Commit'); }
     }
     msg.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); commit(); } });
 
@@ -128,12 +128,12 @@ export default {
       const list = await call('git:branches', root()).catch(() => []);
       menu(r.left, r.bottom, [
         { label: 'New branch…', action: async () => { const n = await prompt('New branch', '', { placeholder: 'feature/name' }); if (n) call('git:createBranch', root(), n.trim()).then(() => { refresh(); refreshGit(); }).catch(fail); } },
-        '-', { header: 'LOCAL' },
+        '-', { header: 'Local' },
         ...list.filter((b) => !b.remote).map((b) => ({ label: `${b.name}  ${b.date ? '· ' + b.date : ''}`, check: b.current, action: () => !b.current && checkout(b.name) })),
-        ...(list.some((b) => b.remote) ? ['-', { header: 'REMOTE' }, ...list.filter((b) => b.remote).slice(0, 25).map((b) => ({ label: b.name, action: () => checkout(b.name.replace(/^[^/]+\//, '')) }))] : [])
+        ...(list.some((b) => b.remote) ? ['-', { header: 'Remote' }, ...list.filter((b) => b.remote).slice(0, 25).map((b) => ({ label: b.name, action: () => checkout(b.name.replace(/^[^/]+\//, '')) }))] : [])
       ]);
     }
-    async function checkout(name) { try { await call('git:checkout', root(), name); toast(`switched to ${name}`, 'info', 'GIT'); refresh(); refreshGit(); } catch (e) { fail(e, 'CHECKOUT'); } }
+    async function checkout(name) { try { await call('git:checkout', root(), name); toast(`switched to ${name}`, 'info', 'GIT'); refresh(); refreshGit(); } catch (e) { fail(e, 'Checkout'); } }
     function moreMenu(e) {
       menu(e.clientX - 150, e.clientY + 10, [
         { label: 'Stash changes', action: () => call('git:stash', root(), false).then((r) => { toast(r || 'stashed'); refresh(); }).catch(fail) },
@@ -146,10 +146,10 @@ export default {
 
     const renderTabs = () => {
       tabs.innerHTML = '';
-      for (const [k, l] of [['diff', 'DIFF'], ['log', 'LOG / GRAPH'], ['branches', 'BRANCHES']]) tabs.appendChild(h('button.tab' + (tab === k ? '.on' : ''), { on: { click: () => { tab = k; renderTabs(); if (k === 'log') showLog(); else if (k === 'branches') showBranches(); else showDiff(); win.save(); } } }, l));
+      for (const [k, l] of [['diff', 'Diff'], ['log', 'History'], ['branches', 'Branches']]) tabs.appendChild(h('button.tab' + (tab === k ? '.on' : ''), { on: { click: () => { tab = k; renderTabs(); if (k === 'log') showLog(); else if (k === 'branches') showBranches(); else showDiff(); win.save(); } } }, l));
     };
     async function showDiff() {
-      if (!selected) { view.innerHTML = '<div class="empty"><div><b>SELECT A FILE</b>click a changed file to inspect its diff</div></div>'; return; }
+      if (!selected) { view.innerHTML = '<div class="empty"><div><b>Select a file</b>click a changed file to inspect its diff</div></div>'; return; }
       try {
         const d = await call('git:diff', root(), selected.path, selected.staged);
         view.innerHTML = `<div class="git-diffhead"><span>${esc(selected.path)}</span><span class="c-dim">${selected.staged ? 'staged' : selected.untracked ? 'untracked' : 'working tree'}</span></div><div class="diff">${renderDiff(d)}</div>`;
@@ -174,7 +174,7 @@ export default {
     }
     async function showBranches() {
       const list = await call('git:branches', root()).catch(() => []);
-      view.innerHTML = `<table class="grid"><tr><th></th><th>BRANCH</th><th>COMMIT</th><th>UPSTREAM</th><th>UPDATED</th></tr>${list.map((b) => `<tr data-b="${esc(b.name)}" data-r="${b.remote ? 1 : ''}"><td class="c-acc">${b.current ? '●' : ''}</td><td class="${b.remote ? 'c-dim' : ''}">${esc(b.name)}</td><td class="c-amber">${esc(b.hash)}</td><td class="c-dim">${esc(b.upstream || '')}</td><td class="c-dim">${esc(b.date)}</td></tr>`).join('')}</table>`;
+      view.innerHTML = `<table class="grid"><tr><th></th><th>Branch</th><th>Commit</th><th>Upstream</th><th>Updated</th></tr>${list.map((b) => `<tr data-b="${esc(b.name)}" data-r="${b.remote ? 1 : ''}"><td class="c-acc">${b.current ? '●' : ''}</td><td class="${b.remote ? 'c-dim' : ''}">${esc(b.name)}</td><td class="c-amber">${esc(b.hash)}</td><td class="c-dim">${esc(b.upstream || '')}</td><td class="c-dim">${esc(b.date)}</td></tr>`).join('')}</table>`;
       view.querySelector('table').addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-b]'); if (tr) checkout(tr.dataset.r ? tr.dataset.b.replace(/^[^/]+\//, '') : tr.dataset.b); });
     }
 

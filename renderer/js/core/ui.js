@@ -7,7 +7,7 @@ const root = () => document.getElementById('overlay-root');
 let toastBox = null;
 export function toast(message, level = 'info', title, ms = 3800) {
   if (!toastBox) { toastBox = h('div.toasts'); root().appendChild(toastBox); }
-  const t = h('div.toast.' + level, h('b', title || (level === 'error' ? 'ERROR' : level === 'warn' ? 'WARNING' : 'ELYSIUS IDE')), String(message));
+  const t = h('div.toast.' + level, h('b', title || (level === 'error' ? 'Error' : level === 'warn' ? 'Warning' : 'ELYSIUS IDE')), String(message));
   toastBox.appendChild(t);
   const kill = () => { t.classList.add('out'); setTimeout(() => t.remove(), 200); };
   t.addEventListener('click', kill);
@@ -76,15 +76,15 @@ export function prompt(title, value = '', { placeholder = '', label = '', select
   if (select) setTimeout(() => { inp.select(); const dot = value.lastIndexOf('.'); if (dot > 0 && !value.includes('/')) inp.setSelectionRange(0, dot); }, 20);
   return modal({
     title, body: [label ? h('div.c-dim', label) : null, inp],
-    buttons: [{ label: 'CANCEL', value: () => null }, { label: 'OK', cls: 'primary', value: () => inp.value }],
+    buttons: [{ label: 'Cancel', value: () => null }, { label: 'OK', cls: 'primary', value: () => inp.value }],
     onKey: (e, close) => { if (e.key === 'Enter') { e.preventDefault(); close(inp.value); } }
   });
 }
 
-export function confirm(title, message, { ok = 'CONFIRM', danger = false } = {}) {
+export function confirm(title, message, { ok = 'Confirm', danger = false } = {}) {
   return modal({
     title, danger, body: message,
-    buttons: [{ label: 'CANCEL', value: () => false }, { label: ok, cls: danger ? 'danger' : 'primary', value: () => true }],
+    buttons: [{ label: 'Cancel', value: () => false }, { label: ok, cls: danger ? 'danger' : 'primary', value: () => true }],
     onKey: (e, close) => { if (e.key === 'Enter') { e.preventDefault(); close(true); } }
   }).then((v) => !!v);
 }
@@ -95,7 +95,7 @@ export function choice(title, message, options) {
 }
 
 /** Simple form modal. fields: [{key,label,type,value,options,placeholder}] */
-export function form(title, fields, { ok = 'SAVE', width } = {}) {
+export function form(title, fields, { ok = 'Save', width } = {}) {
   const inputs = {};
   const rows = fields.map((f) => {
     let el;
@@ -108,7 +108,7 @@ export function form(title, fields, { ok = 'SAVE', width } = {}) {
   });
   return modal({
     title, width, body: rows,
-    buttons: [{ label: 'CANCEL', value: () => null }, {
+    buttons: [{ label: 'Cancel', value: () => null }, {
       label: ok, cls: 'primary',
       value: () => Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.type === 'checkbox' ? el.checked : el.value]))
     }],

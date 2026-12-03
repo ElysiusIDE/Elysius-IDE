@@ -2,7 +2,7 @@
   "name": "phantom-ide",
   "productName": "Elysius IDE",
   "version": "1.0.0",
-  "description": "Elysius IDE — an IDE built around a floating window system on an endless canvas.",
+  "description": "Elysius IDE, an IDE built around a floating window system on an endless canvas.",
   "main": "main/main.js",
   "license": "MIT",
   "scripts": {
@@ -15,7 +15,9 @@
     "test:p2p": "node tools/p2p-test.js",
     "test:agents": "node tools/agent-test.js",
     "test:debug": "node tools/dap-test.js",
-    "test:tailscale": "node tools/tailscale-test.js"
+    "test:tailscale": "node tools/tailscale-test.js",
+    "build:tsnet": "node tools/build-tsnet.js",
+    "test:funnel": "node tools/funnel-test.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
@@ -54,7 +56,8 @@
       "node_modules/sql.js/dist/**",
       "node_modules/udx-native/**",
       "node_modules/sodium-native/**",
-      "node_modules/bare-*/**"
+      "node_modules/bare-*/**",
+      "main/bin/**"
     ],
     "linux": {
       "target": [

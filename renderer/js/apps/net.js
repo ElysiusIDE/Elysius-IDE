@@ -11,7 +11,7 @@ export default {
     let tab = state.tab || 'traffic';
     let conns = []; let filter = state.filter || ''; let sortKey = 'state'; let sortDir = 1;
     const tabs = h('div.tabs');
-    const tabDefs = [['traffic', 'TRAFFIC'], ['conns', 'CONNECTIONS'], ['listen', 'LISTENING'], ['ifaces', 'INTERFACES']];
+    const tabDefs = [['traffic', 'Traffic'], ['conns', 'Connections'], ['listen', 'Listening'], ['ifaces', 'Interfaces']];
     const body = h('div.fill.scroll');
     const filterInp = h('input.inp', { placeholder: 'filter by address, port, process, state…', value: filter, style: { flex: 1 } });
     const summary = h('span.c-dim');
@@ -51,14 +51,14 @@ export default {
     function renderConns(listenOnly) {
       let rows = conns.filter((c) => (listenOnly ? c.state === 'LISTEN' : true) && match(c));
       rows.sort((a, b) => { const x = a[sortKey] ?? ''; const y = b[sortKey] ?? ''; return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y))) * sortDir; });
-      const cols = listenOnly ? [['proto', 'PROTO'], ['local', 'ADDRESS'], ['lport', 'PORT'], ['process', 'PROCESS'], ['pid', 'PID']] : [['proto', 'PROTO'], ['local', 'LOCAL'], ['lport', 'LPORT'], ['remote', 'REMOTE'], ['rport', 'RPORT'], ['state', 'STATE'], ['process', 'PROCESS'], ['pid', 'PID']];
+      const cols = listenOnly ? [['proto', 'Proto'], ['local', 'Address'], ['lport', 'PORT'], ['process', 'Process'], ['pid', 'PID']] : [['proto', 'Proto'], ['local', 'LOCAL'], ['lport', 'LPORT'], ['remote', 'REMOTE'], ['rport', 'RPORT'], ['state', 'State'], ['process', 'Process'], ['pid', 'PID']];
       const stCls = (s) => s === 'ESTABLISHED' ? 'c-acc' : s === 'LISTEN' ? 'c-cyan' : /WAIT|CLOS/.test(s) ? 'c-amber' : 'c-dim';
       const t = h('table.grid', { html:
         `<tr>${cols.map(([k, l]) => `<th class="sort ${['lport', 'rport', 'pid'].includes(k) ? 'num' : ''} ${sortKey === k ? (sortDir > 0 ? 'asc' : 'desc') : ''}" data-k="${k}">${l}</th>`).join('')}</tr>` +
         rows.slice(0, 2000).map((c, i) => `<tr data-i="${conns.indexOf(c)}">${cols.map(([k]) => {
           const v = c[k];
           if (k === 'state') return `<td class="${stCls(v)}">${esc(v)}</td>`;
-          if (k === 'lport' || k === 'rport' || k === 'pid') return `<td class="num">${v || (k === 'pid' ? '<span class="c-mute">—</span>' : v)}</td>`;
+          if (k === 'lport' || k === 'rport' || k === 'pid') return `<td class="num">${v || (k === 'pid' ? '<span class="c-mute">-</span>' : v)}</td>`;
           if (k === 'process') return `<td>${v ? esc(v) : '<span class="c-dim">?</span>'}</td>`;
           if (k === 'proto') return `<td class="c-dim">${esc(v)}</td>`;
           return `<td>${esc(v)}</td>`;
@@ -85,7 +85,7 @@ export default {
 
     async function renderIfaces() {
       const list = await call('net:interfaces');
-      body.innerHTML = `<table class="grid"><tr><th>IFACE</th><th>FAMILY</th><th>ADDRESS</th><th>CIDR</th><th>MAC</th><th></th></tr>${list.map((i) => `<tr><td>${esc(i.iface)}</td><td class="c-dim">${esc(i.family)}</td><td class="c-acc sel-text">${esc(i.address)}</td><td class="c-dim">${esc(i.cidr || '')}</td><td class="c-dim">${esc(i.mac)}</td><td>${i.internal ? '<span class="pill c-dim">loopback</span>' : ''}</td></tr>`).join('')}</table>`;
+      body.innerHTML = `<table class="grid"><tr><th>Interface</th><th>Family</th><th>Address</th><th>CIDR</th><th>MAC</th><th></th></tr>${list.map((i) => `<tr><td>${esc(i.iface)}</td><td class="c-dim">${esc(i.family)}</td><td class="c-acc sel-text">${esc(i.address)}</td><td class="c-dim">${esc(i.cidr || '')}</td><td class="c-dim">${esc(i.mac)}</td><td>${i.internal ? '<span class="pill c-dim">loopback</span>' : ''}</td></tr>`).join('')}</table>`;
     }
 
     function render() {
