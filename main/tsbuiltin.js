@@ -19,7 +19,7 @@ const firstUrl = (t) => ((/https:\/\/[^\s"')]+/.exec(String(t)) || [])[0] || '')
 
 /**
  * Publish local `forward` (127.0.0.1:port). onState gets {state, url?, name?, port?, message?}:
- * starting → auth (url: sign in) → publishing → ready (name, port), or funnelError / failed.
+ * starting → auth (url: sign in) → enable (url: one button, first time only) → publishing → ready (name, port), or funnelError / failed.
  */
 function start({ stateDir, forward, onState }) {
   const bin = binary();
@@ -37,6 +37,7 @@ function start({ stateDir, forward, onState }) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1);
       let m; try { m = JSON.parse(line); } catch { continue; }
       if (m.type === 'auth' && /^https:\/\//.test(m.url)) set({ state: 'auth', url: m.url });
+      else if (m.type === 'enable' && /^https:\/\//.test(m.url)) set({ state: 'enable', url: m.url });
       else if (m.type === 'waiting') set({ state: 'publishing', message: m.message });
       else if (m.type === 'running') set({ state: 'publishing', name: m.name });
       else if (m.type === 'funnelError') set({ state: 'funnelError', message: m.message, url: firstUrl(m.message) });

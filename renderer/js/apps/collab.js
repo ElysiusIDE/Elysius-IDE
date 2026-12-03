@@ -45,8 +45,10 @@ export default {
       if (!f || f.state === 'off') return null;
       const open = (url) => call('app:openExternal', url).catch(fail);
       if (f.state === 'ready') return h('div.c-acc.live-help.live-net', 'Ready. Anyone with the invite can join. ', h('span.c-mute', `(${f.name})`));
-      if (f.state === 'auth') return h('div.live-net-box', h('div.c-amber.live-help.live-net', 'Sign in to Tailscale so others can join.'), h('div.live-row', h('button.btn.primary', { on: { click: () => open(f.url) } }, 'Sign in with Tailscale')));
-      if (f.state === 'funnelError') return h('div.live-net-box', h('div.c-amber.live-help.live-net', `Turn on Funnel in your Tailscale account. ${f.message || ''}`), f.url ? h('div.live-row', h('button.btn.primary', { on: { click: () => open(f.url) } }, 'Open Tailscale settings')) : null);
+      const step = (text, label) => h('div.live-net-box', h('div.c-amber.live-help.live-net', text), f.url ? h('div.live-row', h('button.btn.primary', { on: { click: () => open(f.url) } }, label)) : null);
+      if (f.state === 'auth') return step('Sign in to Tailscale in your browser. The rest happens by itself.', 'Open sign-in page');
+      if (f.state === 'enable') return step('Last step, only the first time: press Enable on the Tailscale page in your browser.', 'Open that page');
+      if (f.state === 'funnelError') return step(f.message || 'Tailscale could not open public access. Trying again.', 'Open Tailscale');
       if (f.state === 'unavailable') return h('div.c-dim.live-help.live-net', 'The built-in Tailscale helper is not in this build (npm run build:tsnet).');
       if (f.state === 'failed') return h('div.c-amber.live-help.live-net', `Built-in Tailscale: ${f.message || 'failed'}`);
       return h('div.c-dim.live-help.live-net', '◌ Starting the built-in Tailscale…', f.message ? ' ' + f.message : '');

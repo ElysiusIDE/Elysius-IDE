@@ -15,7 +15,7 @@ const a = process.argv; const fwd = a[a.indexOf('-forward') + 1].split(':');
 const out = (o) => console.log(JSON.stringify(o));
 out({ type: 'auth', url: 'https://login.tailscale.com/a/test' });
 const srv = net.createServer((c) => { const l = net.connect(Number(fwd[1]), fwd[0], () => { l.write('PROXY 203.0.113.7\\n'); c.pipe(l); l.pipe(c); }); l.on('error', () => c.destroy()); c.on('error', () => l.destroy()); });
-srv.listen(0, '127.0.0.1', () => { fs.writeFileSync(${JSON.stringify(portFile)}, String(srv.address().port)); setTimeout(() => { out({ type: 'running', name: 'elysius-test.tail.ts.net' }); out({ type: 'ready', name: 'elysius-test.tail.ts.net', port: 443 }); }, 300); });
+srv.listen(0, '127.0.0.1', () => { fs.writeFileSync(${JSON.stringify(portFile)}, String(srv.address().port)); setTimeout(() => { out({ type: 'running', name: 'elysius-test.tail.ts.net' }); out({ type: 'enable', url: 'https://login.tailscale.com/f/funnel?node=test' }); out({ type: 'ready', name: 'elysius-test.tail.ts.net', port: 443 }); }, 300); });
 process.stdin.on('end', () => process.exit(0)); process.stdin.resume();
 `);
 process.env.ELYSIUS_TSNET_BIN = fake;
@@ -42,6 +42,7 @@ const throws = async (p) => { try { await p; return ''; } catch (e) { return e.m
   ok(session.funnel && ['starting', 'auth'].includes(session.funnel.state), 'hosting starts the built-in Tailscale');
   ok(await waitFor(() => H.msgs.some((m) => m.type === 'funnel' && m.funnel.state === 'auth' && /login\.tailscale\.com/.test(m.funnel.url))), 'the sign-in link reaches the window');
   ok(await waitFor(() => H.msgs.some((m) => m.type === 'funnel' && m.funnel.state === 'ready')), 'then it reports ready with the public name');
+  ok(H.msgs.some((m) => m.type === 'funnel' && m.funnel.state === 'enable' && /f\/funnel/.test(m.funnel.url)), 'the one-button enable page reaches the window');
   const port = Number(fs.readFileSync(portFile, 'utf8'));
 
   const w = await G.call('collab:join', { code: session.code, address: `127.0.0.1:${port}`, name: 'guest' });

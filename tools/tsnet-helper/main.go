@@ -92,20 +92,38 @@ func main() {
 	}
 	emit(map[string]any{"type": "running", "name": name})
 
-	// Publish with Funnel. It must be switched on for the tailnet once; keep trying so that doing so
-	// takes effect without restarting the session.
+	// Publish with Funnel. A new Tailscale account has it switched off: ask Tailscale for the page that
+	// switches everything on (HTTPS certificates and Funnel) with one button, then wait for it, so the
+	// user never has to find any settings.
 	var ln net.Listener
-	lastErr := ""
+	lastSent, askedAt := "", time.Time{}
 	for {
 		ln, err = s.ListenFunnel("tcp", ":443")
 		if err == nil {
 			break
 		}
-		if err.Error() != lastErr {
-			lastErr = err.Error()
-			emit(map[string]any{"type": "funnelError", "message": lastErr})
+		if time.Since(askedAt) > 30*time.Second {
+			askedAt = time.Now()
+			kind, url, message := "funnelError", "", err.Error()
+			c, cancel := context.WithTimeout(ctx, 20*time.Second)
+			info, qerr := lc.QueryFeature(c, "funnel")
+			cancel()
+			if qerr == nil && !info.Complete {
+				if info.URL != "" {
+					kind, url = "enable", info.URL
+				}
+				if info.Text != "" {
+					message = strings.TrimSpace(info.Text)
+				}
+			} else if qerr == nil {
+				kind, message = "waiting", "Turning on public access."
+			}
+			if key := kind + url + message; key != lastSent {
+				lastSent = key
+				emit(map[string]any{"type": kind, "url": url, "message": message})
+			}
 		}
-		time.Sleep(8 * time.Second)
+		time.Sleep(3 * time.Second)
 	}
 	if st, err = lc.StatusWithoutPeers(ctx); err == nil && st.Self != nil {
 		name = strings.TrimSuffix(st.Self.DNSName, ".")

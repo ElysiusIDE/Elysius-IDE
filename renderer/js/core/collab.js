@@ -154,13 +154,22 @@ registerScheme('collab', {
   release(doc) { const b = liveDocFor(doc.path); if (b) unbind(b, { release: false }); }
 });
 
+// Tailscale needs the host in the browser to sign in (and, the first time, to press one button):
+// open each of those pages by itself, once.
+const openedPages = new Set();
+function openSetupPage(f) {
+  if (session.role !== 'host' || !f || !f.url || !['auth', 'enable'].includes(f.state) || openedPages.has(f.url)) return;
+  openedPages.add(f.url);
+  call('app:openExternal', f.url).catch(fail);
+}
+
 // ───────── public API ─────────
 export async function host({ name, port }) {
   const r = await call('collab:host', { name, port });
   Object.assign(session, { role: 'host', me: r.me, peers: r.peers, docs: r.docs, code: r.code, port: r.port, addresses: r.addresses, firewall: r.firewall || null, p2p: r.p2p || 'off', p2pError: null, tailscale: r.tailscale || null, funnel: r.funnel || null, chat: [] });
   refreshPeerStyles(); changed();
   // Status updates can arrive before this call returns: re-read so none is lost.
-  call('collab:status').then((st) => { if (session.role === 'host' && st.role === 'host') { session.p2p = st.p2p || session.p2p; session.tailscale = st.tailscale || session.tailscale; session.funnel = st.funnel || session.funnel; changed(); } }).catch(() => {});
+  call('collab:status').then((st) => { if (session.role === 'host' && st.role === 'host') { session.p2p = st.p2p || session.p2p; session.tailscale = st.tailscale || session.tailscale; session.funnel = st.funnel || session.funnel; openSetupPage(session.funnel); changed(); } }).catch(() => {});
   return r;
 }
 export async function join({ address, code, name }) {
@@ -222,7 +231,7 @@ on('collab:msg', async (m) => {
     case 'docs': session.docs = m.docs; changed(); break;
     case 'p2p': session.p2p = m.state; session.p2pError = m.error || null; changed(); break;
     case 'tailscale': session.tailscale = m.ts; changed(); break;
-    case 'funnel': session.funnel = m.funnel; changed(); break;
+    case 'funnel': session.funnel = m.funnel; openSetupPage(m.funnel); changed(); break;
     case 'shared': break;
     case 'unshared':
       if (b && !b.owner) { unbind(b); toast(`${b.doc.name} is no longer shared`, 'warn', 'Live'); }
