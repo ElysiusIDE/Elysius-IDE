@@ -10,14 +10,16 @@
     "dev": "electron . --dev",
     "test": "npm run test:backend && npm run test:agents && npm run test:debug",
     "test:backend": "node tools/backend-test.js",
-    "dist": "npx --yes electron-builder@26",
+    "dist": "electron-builder --win --x64",
     "test:collab": "node tools/ot-test.js && node tools/collab-test.js",
     "test:p2p": "node tools/p2p-test.js",
     "test:agents": "node tools/agent-test.js",
     "test:debug": "node tools/dap-test.js",
     "test:tailscale": "node tools/tailscale-test.js",
     "build:tsnet": "node tools/build-tsnet.js",
-    "test:funnel": "node tools/funnel-test.js"
+    "test:funnel": "node tools/funnel-test.js",
+    "dist:dir": "electron-builder --win --x64 --dir",
+    "icon": "electron tools/make-icon.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
@@ -41,47 +43,90 @@
     "node-pty": "^1.1.0"
   },
   "devDependencies": {
-    "electron": "^37.2.0"
+    "electron": "^37.2.0",
+    "electron-builder": "^26.18.0"
   },
   "build": {
-    "appId": "dev.phantom.ide",
+    "appId": "dev.elysius.ide",
     "productName": "Elysius IDE",
+    "copyright": "MIT License",
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-US",
+      "el"
+    ],
+    "directories": {
+      "output": "dist"
+    },
     "files": [
       "main/**",
       "renderer/**",
-      "package.json"
+      "build/icon.png",
+      "package.json",
+      "!**/*.map",
+      "!**/*.d.ts",
+      "!**/*.md",
+      "!**/CHANGELOG*",
+      "!**/LICENSE*.txt",
+      "!node_modules/**/prebuilds/{android,ios,darwin,linux}*/**",
+      "!node_modules/**/prebuilds/win32-{arm64,ia32}/**",
+      "!node_modules/koffi/build/koffi/{darwin,freebsd,linux,musl,openbsd}*/**",
+      "!node_modules/koffi/build/koffi/win32_{arm64,ia32}/**",
+      "!node_modules/koffi/{src,vendor,doc}/**",
+      "!node_modules/node-pty/{deps,third_party,src,scripts,typings}/**",
+      "!node_modules/monaco-editor/{dev,esm,min-maps}/**",
+      "!node_modules/sql.js/{documentation_index.md,logo.svg}",
+      "!node_modules/openai/src/**",
+      "!node_modules/@anthropic-ai/sdk/src/**",
+      "!node_modules/@anthropic-ai/sdk/**/*.mts",
+      "!node_modules/.package-lock.json",
+      "!node_modules/sql.js/dist/{sql-asm*,*debug*,*browser*,*inline*,*.zip}",
+      "!main/bin/*~",
+      "!main/bin/*.bak",
+      "!node_modules/openai/**/*.mjs",
+      "!node_modules/@anthropic-ai/sdk/**/*.mjs"
     ],
+    "asar": true,
     "asarUnpack": [
       "node_modules/node-pty/**",
       "node_modules/sql.js/dist/**",
       "node_modules/udx-native/**",
       "node_modules/sodium-native/**",
       "node_modules/bare-*/**",
+      "node_modules/koffi/**",
       "main/bin/**"
     ],
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
-      "category": "Development"
-    },
-    "mac": {
-      "target": [
-        "dmg"
-      ],
-      "category": "public.app-category.developer-tools"
-    },
     "win": {
       "target": [
-        "nsis"
-      ]
-    }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Elysius IDE",
+      "artifactName": "Elysius-IDE-Setup-${version}.${ext}"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "nodeGypRebuild": false,
+    "afterPack": "tools/after-pack.js"
   },
   "engines": {
     "node": ">=20.17"
   },
   "allowScripts": {
     "electron@37.10.3": true
-  }
+  },
+  "author": "Elysius IDE contributors"
 }

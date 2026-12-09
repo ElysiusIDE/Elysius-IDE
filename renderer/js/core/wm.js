@@ -46,7 +46,7 @@ class Win {
     this.sizeEl = h('div.pw-size');
     this.el = h('div.pw', { 'data-app': this.app.id }, this.titleEl, this.body, this.sizeEl,
       ...['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map((d) => h('div.pw-rz.' + d, { 'data-dir': d })));
-    this.el.addEventListener('pointerdown', () => this.wm.focus(this), true);
+    this.el.addEventListener('pointerdown', () => this.wm.focus(this, { reveal: false }), true); // a click never moves the plane
     this.titleEl.addEventListener('pointerdown', (e) => { if (!solo && e.button === 0 && !e.target.closest('button')) this.wm.beginDrag(this, e); });
     this.titleEl.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) { if (solo) call('app:maximize'); else this.wm.toggleMax(this); } });
     this.titleEl.addEventListener('contextmenu', (e) => { e.preventDefault(); this.wm.windowMenu(this, e.clientX, e.clientY); });
@@ -114,6 +114,7 @@ export class WindowManager {
   createBoard({ name, adopt = false } = {}) {
     if (!this.canvasOn()) { toast('Boards need the endless desktop canvas (Settings → Window manager)', 'warn', 'Boards'); return null; }
     this.exitFullscreen();
+    this.settle();
     const c = this.cam(); const here = this.windows.filter((w) => w.ws === this.active && !w.min);
     const inView = (r) => r.x + r.w > c.x && r.x < c.x + this.W && r.y + r.h > c.y && r.y < c.y + this.H;
     let x = c.x; let y = c.y;
@@ -143,6 +144,7 @@ export class WindowManager {
   }
   stepBoard(dir) {
     const list = this.boardsOf(); if (!list.length) return false;
+    this.settle();
     const cur = this.viewBoard(); const c = this.cam();
     let i = cur ? list.indexOf(cur) + dir : (dir > 0 ? list.findIndex((b) => b.x > c.x + 4) : list.map((b) => b.x < c.x - 4).lastIndexOf(true));
     if (i < 0) i = cur ? list.length - 1 : (dir > 0 ? 0 : list.length - 1);
@@ -186,7 +188,7 @@ export class WindowManager {
     const c = this.cam();
     if (!this.canvasOn()) { x = 0; y = 0; }
     x = Math.round(x); y = Math.round(y);
-    cancelAnimationFrame(this.panAnim); this.panRun = null;
+    cancelAnimationFrame(this.panAnim); this.panRun = null; this.panFinish = null;
     if (animate && !settings.reduceMotion && (Math.abs(x - c.x) + Math.abs(y - c.y)) > 2) {
       const x0 = c.x; const y0 = c.y; const t0 = performance.now(); const D = 260;
       const run = (this.panRun = {}); // a newer pan supersedes this one
@@ -199,12 +201,15 @@ export class WindowManager {
         this.panAnim = requestAnimationFrame(step);
       };
       this.panAnim = requestAnimationFrame(step);
+      this.panFinish = finish;
       setTimeout(finish, D + 120); // frames don't run while Elysius IDE is hidden: finish anyway
       return;
     }
     this.applyPan(x, y);
     if (!quiet) this.changed('pan');
   }
+  /** Jump to the end of a pan that is still moving, so what follows sees where it was going. */
+  settle() { const f = this.panFinish; this.panFinish = null; if (f) f(); }
   panBy(dx, dy, opts) { const c = this.cam(); this.panTo(c.x + dx, c.y + dy, opts); }
   applyPan(x, y) {
     const c = this.cam(); c.x = Math.round(x); c.y = Math.round(y);
@@ -234,6 +239,30 @@ export class WindowManager {
     const ox = Math.min(r.x + r.w, v.x + v.w) - Math.max(r.x, v.x); const oy = Math.min(r.y + r.h, v.y + v.h) - Math.max(r.y, v.y);
     if (!force && ox >= Math.min(120, r.w) && oy >= Math.min(60, r.h)) return;
     this.panTo(r.x + r.w / 2 - this.W / 2, r.y + Math.min(r.h, this.H) / 2 - this.H / 2, { animate: true });
+  }
+
+  /** Pan so a window sits in the middle of the screen (its board, if it is on one). */
+  center(win) {
+    if (!win || win.closed || win.ws !== this.active || this.onScreen(win) || !this.canvasOn()) return;
+    const home = win.board ? this.boardById(win.board) : null;
+    if (home) { this.panTo(home.x, home.y, { animate: true }); return; }
+    const r = win.rect;
+    // A window taller than the screen keeps its title bar visible.
+    this.panTo(r.x + r.w / 2 - this.W / 2, r.h + 32 > this.H ? r.y - 16 : r.y + r.h / 2 - this.H / 2, { animate: true });
+  }
+  /** Bring up a window the user asked for (shortcut, taskbar, dock, menu): show it and centre it. */
+  go(win) {
+    if (!win || win.closed) return;
+    if (win.ws !== this.active) this.switchWorkspace(win.ws);
+    this.restore(win);
+    this.focus(win, { reveal: false });
+    this.center(win);
+  }
+  /** Is enough of the window on screen to work with it? */
+  inView(win) {
+    if (this.onScreen(win) || !this.canvasOn()) return true;
+    const r = win.rect; const v = this.viewRect(win.ws);
+    return Math.min(r.x + r.w, v.x + v.w) - Math.max(r.x, v.x) >= Math.min(120, r.w) && Math.min(r.y + r.h, v.y + v.h) - Math.max(r.y, v.y) >= Math.min(60, r.h);
   }
 
   init(desktop) {
@@ -318,6 +347,7 @@ export class WindowManager {
   }
 
   placeNew([w, hgt]) {
+    this.settle();
     const W = this.W; const H = this.H;
     w = Math.min(w, W - 20); hgt = Math.min(hgt, H - 20);
     // Cascade from the focused window, otherwise centre-ish with jitter.
@@ -352,7 +382,7 @@ export class WindowManager {
     if (!vis && was && win.instance && win.instance.onHide) win.instance.onHide();
   }
 
-  focus(win) {
+  focus(win, { reveal = true } = {}) {
     if (!win || win.closed) return;
     if (this.fsWin && this.fsWin !== win) this.exitFullscreen();
     if (this.focused !== win) {
@@ -363,7 +393,7 @@ export class WindowManager {
       if (win.instance && win.instance.onFocus) win.instance.onFocus();
       bus.emit('wm:focus', win);
     }
-    if (!this.restoring) this.reveal(win);
+    if (reveal && !this.restoring) this.reveal(win);
     if (win.z !== this.z) { win.z = ++this.z; this.stack(win); }
     if (this.z > 15000) this.normalizeZ();
     this.changed('focus', true);
@@ -376,8 +406,8 @@ export class WindowManager {
   focusTop() {
     let cands = this.history.filter((w) => w.visible);
     if (!cands.length) cands = this.windows.filter((w) => w.visible).sort((a, b) => (a.pinned - b.pinned) || a.z - b.z);
-    const top = cands[cands.length - 1];
-    if (top) this.focus(top); else if (this.focused) { this.focused.el.classList.remove('focus'); this.focused = null; this.changed('focus', true); }
+    const top = cands.filter((w) => this.inView(w)).pop(); // never move the view just to pick a window
+    if (top) this.focus(top, { reveal: false }); else if (this.focused) { this.focused.el.classList.remove('focus'); this.focused = null; this.changed('focus', true); }
   }
   /** Most recently focused window of an app on the current workspace (null if it has none). */
   recent(appId) {
@@ -398,7 +428,7 @@ export class WindowManager {
       win.el.classList.add('minimizing');
       win.el.style.transformOrigin = '0 0';
       win.el.style.transform = `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width}, ${b.height / a.height})`;
-      setTimeout(() => { win.el.classList.remove('minimizing'); win.el.style.transform = ''; win.min = true; this.sync(win); }, 180);
+      win.minT = setTimeout(() => { win.el.classList.remove('minimizing'); win.el.style.transform = ''; this.sync(win); }, 180);
     } else { win.min = true; this.sync(win); }
     win.min = true;
     if (this.focused === win) { win.el.classList.remove('focus'); this.focused = null; this.history = this.history.filter((w) => w !== win); this.history.unshift(win); this.focusTop(); }
@@ -406,6 +436,7 @@ export class WindowManager {
   }
   restore(win) {
     if (!win.min) return;
+    clearTimeout(win.minT); win.el.classList.remove('minimizing'); win.el.style.transform = ''; // restored mid-animation
     win.min = false;
     win.el.classList.add('opening');
     setTimeout(() => win.el.classList.remove('opening'), 200);
@@ -432,9 +463,12 @@ export class WindowManager {
 
   maximize(win, quiet) {
     if (this.fsWin === win) this.exitFullscreen();
+    this.settle();
     const b = (win.board && this.boardById(win.board)) || this.viewBoard();
     if (!win.max) {
       if (b) { if (!win.snapZone) win.restoreRect = { ...win.rect }; win.board = b.id; win.rect = { x: b.x, y: b.y, w: b.w, h: b.h }; }
+      // A snapped window's rect is in screen coordinates: go back to its place on the plane first.
+      else if (win.snapZone) { win.rect = win.restoreRect || this.worldRect(win); win.restoreRect = null; }
       win.max = true; win.snapZone = null; this.animate(win); this.render(win); this.sync(win); if (!quiet) this.changed('max');
     }
   }
@@ -443,8 +477,15 @@ export class WindowManager {
     if (win.max) {
       win.max = false;
       if (win.board) { const b = this.boardById(win.board); win.rect = win.restoreRect || { x: b.x + b.w * 0.15, y: b.y + b.h * 0.1, w: b.w * 0.7, h: b.h * 0.8 }; win.restoreRect = null; }
+      else { this.settle(); win.rect = this.intoView(win.rect, win.ws); win.restoreRect = null; } // you may have moved since
       this.animate(win); this.render(win); this.sync(win); this.changed('max');
     }
+  }
+  /** The same rect if it can be seen, otherwise moved to the middle of the current view. */
+  intoView(r, ws) {
+    const v = this.viewRect(ws); const w = Math.min(r.w, this.W); const hh = Math.min(r.h, this.H);
+    const seen = r.x + w > v.x + 80 && r.x < v.x + this.W - 80 && r.y >= v.y && r.y < v.y + this.H - TITLE_H;
+    return seen ? { x: r.x, y: r.y, w, h: hh } : { x: Math.round(v.x + (this.W - w) / 2), y: Math.round(v.y + (this.H - hh) / 2), w, h: hh };
   }
   toggleMax(win) { win.max ? this.unmaximize(win) : this.maximize(win); }
   setPinned(win, v) {
@@ -475,9 +516,10 @@ export class WindowManager {
   snap(win, zone, quiet) {
     if (this.fsWin === win) this.exitFullscreen();
     if (zone === 'max') return this.maximize(win, quiet);
+    this.settle();
     const b = (win.board && this.boardById(win.board)) || this.viewBoard();
     let r = this.zoneRect(zone, b ? b.w : this.W, b ? b.h : this.H); if (!r) return;
-    if (!win.snapZone && !win.max) win.restoreRect = { ...win.rect };
+    if (!win.snapZone && !(win.max && win.restoreRect)) win.restoreRect = { ...win.rect };
     if (b) { win.board = b.id; r = { ...r, x: r.x + b.x, y: r.y + b.y }; }
     win.max = false; win.snapZone = zone; win.rect = { ...r };
     this.animate(win); this.render(win); this.sync(win);
@@ -493,14 +535,15 @@ export class WindowManager {
       win.rect = win.restoreRect || { x: b.x + b.w * 0.15, y: b.y + b.h * 0.1, w: b.w * 0.7, h: b.h * 0.8 };
       win.snapZone = null; win.restoreRect = null; this.animate(win); this.render(win); this.sync(win); this.changed('snap'); return;
     }
+    this.settle();
     const c = this.cam(win.ws);
     const z = this.zoneRect('center');
     const r = win.restoreRect || { ...z, x: z.x + c.x, y: z.y + c.y };
     win.snapZone = null; win.restoreRect = null;
-    win.rect = { x: Math.max(c.x, Math.min(r.x, c.x + this.W - 80)), y: Math.max(c.y, Math.min(r.y, c.y + this.H - TITLE_H)), w: Math.min(r.w, this.W), h: Math.min(r.h, this.H) };
+    win.rect = this.intoView(r, win.ws);
     this.animate(win); this.render(win); this.sync(win); this.changed('snap');
   }
-  /** Win+arrow style arrangement of one window (bound to Ctrl+arrows and Ctrl+Alt+arrows). */
+  /** Win+arrow style arrangement of one window (bound to Win+arrows and Ctrl+Alt+arrows). */
   arrowSnap(win, key) {
     if (!win || win.closed || win.min) return;
     if (this.fsWin === win) { this.exitFullscreen(); if (key === 'ArrowDown') return; }
@@ -521,8 +564,9 @@ export class WindowManager {
   switchWorkspace(i) {
     if (i === this.active || i < 0 || i >= this.count) return;
     this.exitFullscreen();
+    this.settle();
     this.active = i;
-    for (const w of this.windows) this.sync(w);
+    for (const w of this.windows) { this.render(w); this.sync(w); }
     this.renderPan();
     this.focusTop();
     this.changed('workspace');
@@ -541,13 +585,15 @@ export class WindowManager {
     if (this.count <= 1 || i < 0 || i >= this.count) return false;
     for (const w of [...this.windows]) if (w.ws === i && !(await this.close(w))) return false;
     this.exitFullscreen();
+    this.settle();
     for (const w of this.windows) if (w.ws > i) w.ws--;
     this.cams.splice(i, 1);
     this.boards = this.boards.filter((b) => b.ws !== i);
     for (const b of this.boards) if (b.ws > i) b.ws--;
     this.count--;
     if (this.active > i || this.active >= this.count) this.active = Math.max(0, this.active - 1);
-    for (const w of this.windows) this.sync(w);
+    for (const w of this.windows) { this.render(w); this.sync(w); }
+    this.renderPan();
     this.focusTop();
     this.changed('workspace');
     return true;
@@ -558,6 +604,7 @@ export class WindowManager {
   arrangeable() { const b = this.viewBoard(); return this.windows.filter((w) => w.visible && (b ? w.board === b.id : !w.board)); }
   tile() {
     this.exitFullscreen();
+    this.settle();
     const vis = this.arrangeable();
     if (!vis.length) return;
     const n = vis.length; const cols = Math.ceil(Math.sqrt(n * (this.W / this.H) / 1.4)); const rows = Math.ceil(n / cols);
@@ -566,7 +613,7 @@ export class WindowManager {
       const c = i % cols; const r = Math.floor(i / cols);
       const colsInRow = r === rows - 1 ? n - cols * (rows - 1) : cols;
       const cw = (this.W - gap * (colsInRow + 1)) / colsInRow; const rh = (this.H - gap * (rows + 1)) / rows;
-      w.max = false; w.snapZone = null;
+      w.max = false; w.snapZone = null; w.restoreRect = null;
       const cm = this.cam();
       w.rect = { x: Math.round(gap + c * (cw + gap)) + cm.x, y: Math.round(gap + r * (rh + gap)) + cm.y, w: Math.round(cw), h: Math.round(rh) };
       this.animate(w); this.render(w); this.sync(w);
@@ -575,9 +622,10 @@ export class WindowManager {
   }
   cascade() {
     this.exitFullscreen();
+    this.settle();
     const vis = this.arrangeable().sort((a, b) => a.z - b.z);
     vis.forEach((w, i) => {
-      w.max = false; w.snapZone = null;
+      w.max = false; w.snapZone = null; w.restoreRect = null;
       const ww = Math.min(w.app.size[0], this.W - 200); const hh = Math.min(w.app.size[1], this.H - 160);
       const cm = this.cam();
       w.rect = { x: 24 + (i % 10) * 30 + cm.x, y: 16 + (i % 10) * 28 + cm.y, w: ww, h: hh };
@@ -652,6 +700,7 @@ export class WindowManager {
   beginDrag(win, e) {
     if (this.fsWin === win) return;
     e.preventDefault();
+    this.settle();
     const deskR = this.desk.getBoundingClientRect();
     const sx = e.clientX; const sy = e.clientY;
     const cam = this.cam(win.ws); const c0 = { ...cam };
@@ -719,7 +768,8 @@ export class WindowManager {
   beginResize(win, e, dir) {
     e.preventDefault(); e.stopPropagation();
     if (win.max || this.fsWin === win) return;
-    this.focus(win);
+    this.settle();
+    this.focus(win, { reveal: false });
     const target = e.currentTarget; target.setPointerCapture(e.pointerId);
     if (win.snapZone) win.rect = this.worldRect(win); // leaves the screen-pinned state below
     const cam = this.cam(win.ws);
@@ -816,7 +866,8 @@ export class WindowManager {
   }
   duplicate(win) {
     const state = win.instance && win.instance.serialize ? win.instance.serialize() : {};
-    return this.open(win.app.id, { state, rect: { ...win.rect, x: win.rect.x + 28, y: win.rect.y + 28 } });
+    const r = this.worldRect(win);
+    return this.open(win.app.id, { state, rect: { ...r, x: r.x + 28, y: r.y + 28 } });
   }
 
   // ───────── persistence ─────────
@@ -857,8 +908,8 @@ export class WindowManager {
         if (win) { win.max = !!w.max; win.snapZone = w.snap || null; win.restoreRect = w.restoreRect ? scale(w.restoreRect) : null; if (w.focused) focusWin = win; }
         continue;
       }
-      const win = await this.open(w.app, { rect: w.snap || w.max ? scale(w.rect) : place(scale(w.rect), w.ws), workspace: w.ws, pinned: w.pinned, maximized: w.max, snap: w.snap, minimized: w.min, title: w.title, state: w.state, focus: false });
-      if (win) { if (w.restoreRect) win.restoreRect = place(scale(w.restoreRect), w.ws); if (w.focused) focusWin = win; }
+      const win = await this.open(w.app, { rect: w.snap ? scale(w.rect) : place(scale(w.rect), w.ws), workspace: w.ws, pinned: w.pinned, minimized: w.min, title: w.title, state: w.state, focus: false });
+      if (win) { win.max = !!w.max; win.snapZone = w.snap || null; if (w.restoreRect) win.restoreRect = place(scale(w.restoreRect), w.ws); if (w.focused) focusWin = win; }
     }
     this.restoring = false;
     if (!Array.isArray(layout.boards)) for (const w of this.windows) if (!w.board) this.assignBoard(w); // presets applied onto a board

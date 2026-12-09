@@ -6,8 +6,7 @@ const os = require('os');
 const fs = require('fs');
 const fsp = fs.promises;
 
-let si = null;
-try { si = require('systeminformation'); } catch { /* optional */ }
+const si = require('../util').lazyModule('systeminformation');
 const WIN = process.platform === 'win32';
 
 module.exports = (core) => {

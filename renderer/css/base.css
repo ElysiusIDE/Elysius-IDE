@@ -280,3 +280,7 @@ body.theme-light .modal, body.theme-light .ctx, body.theme-light .palette { box-
 
 /* neon themes keep capital labels */
 body:not(.theme-minimal) :is(.btn, .tabs > .tab, #topbar .menu > button, .toast b, #taskbar .start, .empty b) { text-transform: uppercase; }
+
+/* Light mode: nothing that costs the graphics card or the processor to draw. */
+body.lite *, body.lite *::before, body.lite *::after { box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; animation: none !important; transition: none !important; }
+body.lite #fx-scanlines, body.lite #grid { display: none !important; }

@@ -52,7 +52,7 @@ export const telemetry = { history: [], max: 180, listeners: new Set(), static: 
 let telemetryHandle = null;
 export function startTelemetry() {
   if (telemetryHandle) return;
-  telemetryHandle = poll('sys:snapshot', 2000, (s) => {
+  telemetryHandle = poll('sys:snapshot', document.body.classList.contains('lite') ? 4000 : 2000, (s) => {
     const h = telemetry.history;
     if (h.length && h[h.length - 1].ts === s.ts) return;
     h.push(s);

@@ -11,9 +11,13 @@
 // different salt, so seeing it on the DHT reveals nothing about the code or the key.
 // The host is the authority for document state (operational transformation, see shared/ot.js).
 const net = require('net');
-let Hyperswarm = null;
-try { Hyperswarm = require('hyperswarm'); } catch { /* optional: same-network only */ }
-const P2P_ENABLED = () => !!Hyperswarm && process.env.PHANTOM_P2P !== '0';
+// Loaded on first use: it takes a third of a second to start and most runs never host or join.
+let Hyperswarm = null; let swarmTried = false;
+const P2P_ENABLED = () => {
+  if (process.env.PHANTOM_P2P === '0') return false;
+  if (!swarmTried) { swarmTried = true; try { Hyperswarm = require('hyperswarm'); } catch { /* optional: same-network only */ } }
+  return !!Hyperswarm;
+};
 const P2P_TIMEOUT = Number(process.env.PHANTOM_P2P_TIMEOUT) || 30000;
 const tailscale = require('../tailscale');
 const tsbuiltin = require('../tsbuiltin');
@@ -79,8 +83,8 @@ function p2pConnect(swarm, topic, ms, ctl = {}) {
 function explainJoinFailure(e, { ts, typed }) {
   const errs = (e.errors || [e]).filter((x) => x && x.code !== 'SKIPPED');
   const parts = errs.map((x) => x.message);
-  if (!typed && ts && !ts.running) parts.push(`${ts.reason} With Tailscale on both computers you can join from anywhere with just the code.`);
-  else if (!typed && ts && ts.running) parts.push("If the host uses Tailscale, check that they are on your tailnet, their Live Session window says START SESSION is running, and that they allowed Elysius IDE through Windows Firewall.");
+  if (!typed) parts.unshift('No link was entered. Paste the invite from the host, or put their link (it ends in .ts.net) in the Link box.');
+  if (!typed && ts && ts.running) parts.push("If the host uses Tailscale, check that they are on your tailnet, their Live Session window shows a running session, and that they allowed Elysius IDE through Windows Firewall.");
   return new Error([...new Set(parts)].join('\n\n'));
 }
 
@@ -238,6 +242,12 @@ function parseTargets(text) {
   if (!out.length) throw new Error("Type the host's address, e.g. 192.168.1.20 (the host can copy it from their Live Session window), or use FIND SESSIONS");
   return out.slice(0, 8);
 }
+/** Node's own certificate list plus the system's: antivirus web shields sign with a system certificate. */
+let roots;
+function trustedRoots() {
+  if (roots === undefined) { try { roots = [...tls.rootCertificates, ...tls.getCACertificates('system')]; } catch { roots = null; } }
+  return roots || undefined;
+}
 /** Connect to every candidate at once; the first that answers wins and the rest are dropped. */
 function connectFirst(targets, timeoutMs) {
   return new Promise((resolve, reject) => {
@@ -257,7 +267,7 @@ function connectFirst(targets, timeoutMs) {
     }
     for (const t of targets) {
       const secure = isFunnelHost(t.host);
-      const sock = secure ? tls.connect({ host: t.host, port: t.port, servername: t.host }) : net.connect({ host: t.host, port: t.port });
+      const sock = secure ? tls.connect({ host: t.host, port: t.port, servername: t.host, ca: trustedRoots() }) : net.connect({ host: t.host, port: t.port });
       socks.push(sock);
       sock.once(secure ? 'secureConnect' : 'connect', () => { results.set(t, 'ok'); finish({ socket: sock, host: t.host, port: t.port }); });
       sock.once('error', (e) => {

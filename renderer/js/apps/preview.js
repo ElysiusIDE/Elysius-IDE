@@ -49,7 +49,7 @@ export default {
         view.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame) { url = e.url; addr.value = url; } });
         view.addEventListener('page-title-updated', (e) => win.setSub(e.title));
         view.addEventListener('did-fail-load', (e) => { if (e.isMainFrame && e.errorCode !== -3) setStatus(`could not load ${e.validatedURL}: ${e.errorDescription}. Is the server running?`); });
-        view.addEventListener('focus', () => wm.focus(win));
+        view.addEventListener('focus', () => wm.focus(win, { reveal: false }));
         view.addEventListener('console-message', (e) => { if (e.level >= 2 && !/Electron Security Warning/.test(e.message)) setStatus(`console ${e.level === 3 ? 'error' : 'warning'}: ${e.message}`.slice(0, 300)); });
       } else {
         view = h('iframe.wa-view', { referrerpolicy: 'no-referrer' });

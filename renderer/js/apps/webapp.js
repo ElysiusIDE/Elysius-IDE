@@ -122,7 +122,7 @@ export default {
         view.addEventListener('media-paused', () => { playing = false; syncSound(); setBadge(); });
         view.addEventListener('enter-html-full-screen', () => wm.enterFullscreen(win));
         view.addEventListener('leave-html-full-screen', () => { if (wm.fsWin === win) wm.exitFullscreen(); });
-        view.addEventListener('focus', () => wm.focus(win)); // clicks inside the guest never reach the window frame
+        view.addEventListener('focus', () => wm.focus(win, { reveal: false })); // clicks inside the guest never reach the window frame
         view.addEventListener('render-process-gone', () => showError('The page crashed.', url));
       } else {
         // Browser preview (dev bridge): plain iframe; many sites refuse to be framed.

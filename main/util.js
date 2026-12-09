@@ -103,4 +103,12 @@ function stripAnsi(s) {
   return String(s).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[@-Z\\-_]/g, '');
 }
 
-module.exports = { IGNORE_DIRS, abs, run, which, isBinary, walk, exists, readJson, writeJsonAtomic, stripAnsi };
+/** require() on first use of any property: keeps a heavy optional module out of the start-up path. */
+function lazyModule(name) {
+  let m = null; let failed = false;
+  const load = () => { if (!m && !failed) { try { m = require(name); } catch { failed = true; } } return m; };
+  try { require.resolve(name); } catch { return null; }
+  return new Proxy({}, { get: (_t, k) => { const x = load(); return x ? x[k] : undefined; } });
+}
+
+module.exports = { lazyModule, IGNORE_DIRS, abs, run, which, isBinary, walk, exists, readJson, writeJsonAtomic, stripAnsi };

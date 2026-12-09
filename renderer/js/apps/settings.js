@@ -1,7 +1,7 @@
 // Settings & themes.
 import { h, esc } from '../core/dom.js';
 import { call } from '../core/api.js';
-import { settings, setSetting, THEMES, DEFAULTS } from '../core/settings.js';
+import { settings, setSetting, applyLite, THEMES, DEFAULTS } from '../core/settings.js';
 import { confirm, toast } from '../core/ui.js';
 import { accountsPanel } from '../core/agentui.js';
 
@@ -44,6 +44,7 @@ export default {
       const row = (label, ctl, hint) => h('div.set-row', h('div', h('span', label), hint ? h('small.c-dim', hint) : null), ctl);
       const range = (k, min, max, step, fmt = (v) => v) => { const v = h('span.c-acc', String(fmt(settings[k]))); const r = h('input', { type: 'range', min, max, step, value: settings[k] }); r.addEventListener('input', () => { v.textContent = fmt(Number(r.value)); setSetting(k, Number(r.value)); }); return h('div.set-ctl', r, v); };
       const toggle = (k) => { const c = h('input', { type: 'checkbox', checked: !!settings[k] }); c.addEventListener('change', () => { setSetting(k, c.checked); if (k === 'hardwareAcceleration' && c.checked) call('app:gpuReset').catch(() => {}); }); return h('label.chk', c); };
+      const litebox = () => { const c = h('input', { type: 'checkbox', checked: !!settings.lite }); c.addEventListener('change', () => { applyLite(c.checked); render(); }); return h('label.chk', c); };
       const text = (k, ph) => { const i = h('input.inp', { value: settings[k] || '', placeholder: ph, spellcheck: false }); i.addEventListener('change', () => setSetting(k, i.value.trim())); return i; };
       const color = () => { const i = h('input', { type: 'color', value: settings.accent || THEMES[settings.theme].accent }); i.addEventListener('input', () => setSetting('accent', i.value)); return h('div.set-ctl', i, h('button.btn.ghost', { on: { click: () => { setSetting('accent', ''); render(); } } }, 'reset')); };
       el.append(
@@ -51,12 +52,12 @@ export default {
         row('Glow intensity', range('glow', 0, 2, 0.1, (v) => v.toFixed(1))),
         row('CRT scanlines', toggle('scanlines')),
         row('Desktop grid', toggle('grid')),
+        row('Light mode', litebox(), 'for slow computers: no animations, glow, minimap or start-up screen'),
         row('Reduce motion', toggle('reduceMotion')),
         row('Interface font size', range('uiFontSize', 10, 15, 1, (v) => v + 'px')),
         row('Boot sequence', toggle('boot'), 'show the startup diagnostics screen'),
         h('div.hdr', 'Windows'),
         row('Snap to screen edges', toggle('snap'), 'drag to edges / corners'),
-        row('Ctrl+arrows arrange windows', toggle('ctrlArrowSnap'), 'like Win+arrows. Turn off to keep Ctrl+arrows for word jumps in the editor and terminal (Ctrl+Alt+arrows always arrange)'),
         row('Magnetic alignment', range('magnet', 0, 24, 1, (v) => (v ? v + 'px' : 'off')), 'hold Alt while dragging to bypass'),
         row('Endless desktop canvas', toggle('canvas'), 'right-drag the empty desktop (or scroll) to move around; Alt+drag a window to a screen edge to carry it along. Ctrl+Alt+Home goes back to the start'),
         h('div.hdr', 'Editor'),

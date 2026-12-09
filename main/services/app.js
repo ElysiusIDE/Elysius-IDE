@@ -5,6 +5,8 @@ const { which, run } = require('../util');
 module.exports = (core) => {
   const w = () => core.hooks.window;
   return {
+    // Is this a weak computer? The window then starts in light mode.
+    'app:hardware': async () => { const mem = os.totalmem() / 1073741824; const cores = os.cpus().length; return { memGB: Math.round(mem * 10) / 10, cores, weak: mem <= 4.5 || cores <= 2 }; },
     'app:info': async () => {
       const git = which('git') ? (await run('git', ['--version'])).stdout.trim() : null;
       return {

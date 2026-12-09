@@ -111,7 +111,7 @@ function windowAt(x, y) {
 /** Zoom keeping the world point under (px, py), desktop coordinates, where it is. */
 function zoomAt(z, px, py, { animate = false, done } = {}) {
   z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
-  cancelAnimationFrame(zoomAnim); cancelAnimationFrame(wm.panAnim); wm.panRun = null;
+  cancelAnimationFrame(zoomAnim); clearTimeout(zoomTimer); wm.settle();
   const z0 = wm.zoom; const c = wm.cam();
   const wx = c.x + px / z0; const wy = c.y + py / z0; // world point under the cursor
   const apply = (zz) => { wm.setZoom(zz); wm.applyPan(wx - px / zz, wy - py / zz); if (layer) layer.querySelector('.fl-zoom').textContent = `${Math.round(zz * 100)}%`; };
@@ -137,6 +137,8 @@ export function setFree(on, { focus = null, at = null, quietFocus = false, board
   if (on === free || !layer) return;
   if (on && !wm.canvasOn()) return;
   if (on && wm.fsWin) wm.exitFullscreen();
+  // Re-entering while the last zoom is still running: stop it, or it would snap back to 100% later.
+  cancelAnimationFrame(zoomAnim); clearTimeout(zoomTimer); wm.settle();
   free = on;
   document.body.classList.toggle('free-look', on);
   layer.hidden = !on;
@@ -169,7 +171,7 @@ export function setFree(on, { focus = null, at = null, quietFocus = false, board
   zoomAt(1, px, py, { animate: wm.zoom !== 1, done: () => {
     // Picking a board, or a window on one, lands exactly on that board.
     const goBoard = board || (target && target.board ? wm.boardById(target.board) : null) || back;
-    if (target) { if (!quietFocus) wm.focus(target); if (!goBoard) wm.reveal(target); }
+    if (target) { if (!quietFocus) wm.focus(target, { reveal: false }); if (!goBoard) wm.center(target); }
     if (goBoard) wm.panTo(goBoard.x, goBoard.y, { animate: true });
   } });
 }
@@ -179,13 +181,14 @@ export function goHome() { if (free) setFree(false); wm.panTo(0, 0, { animate: t
 
 /** Pan by most of a screen (Ctrl+Alt+Shift+arrows). */
 export function panStep(dir) {
+  wm.settle(); // repeated presses add up
   const step = { ArrowLeft: [-0.8, 0], ArrowRight: [0.8, 0], ArrowUp: [0, -0.8], ArrowDown: [0, 0.8] }[dir];
   if (step) wm.panBy(step[0] * wm.W / wm.zoom, step[1] * wm.H / wm.zoom, { animate: true });
 }
 
 /**
  * Focus the nearest window in a direction on the plane (Ctrl+Shift+A/D/W/S), wrapping around at the
- * end, and pan so it is fully in view.
+ * end, and centre it.
  */
 export function focusDir(dir) {
   const wins = wm.windows.filter((w) => w.visible);
@@ -209,15 +212,5 @@ export function focusDir(dir) {
     for (const w of wins) { if (w === cur) continue; const d = -(center(w)[ax] - ref[ax]) * sign; if (d > far) { far = d; best = w; } }
   }
   if (!best) return;
-  if (free) setFree(false, { focus: best }); else { wm.focus(best); if (best.board) wm.goToBoard(best.board); else showWhole(best); }
-}
-
-/** Pan the least needed to show a whole window (centre it if it is bigger than the screen). */
-function showWhole(w) {
-  if (!wm.canvasOn() || wm.onScreen(w)) return;
-  const r = w.rect; const c = wm.cam(); const pad = 16;
-  let x = c.x; let y = c.y;
-  if (r.w + pad * 2 > wm.W) x = r.x + r.w / 2 - wm.W / 2; else if (r.x - pad < c.x) x = r.x - pad; else if (r.x + r.w + pad > c.x + wm.W) x = r.x + r.w + pad - wm.W;
-  if (r.h + pad * 2 > wm.H) y = r.y - pad; else if (r.y - pad < c.y) y = r.y - pad; else if (r.y + r.h + pad > c.y + wm.H) y = r.y + r.h + pad - wm.H;
-  if (x !== c.x || y !== c.y) wm.panTo(x, y, { animate: true });
+  if (free) setFree(false, { focus: best }); else wm.go(best);
 }

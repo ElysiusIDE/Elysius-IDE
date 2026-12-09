@@ -19,7 +19,7 @@ export const DEFAULTS = {
   themeChosen: false,
   hardwareAcceleration: true,
   editorFontSize: 13, terminalFontSize: 13, minimap: true, wordWrap: false, tabSize: 2, autosave: false,
-  reduceMotion: false, snap: true, magnet: 10, ctrlArrowSnap: true, boot: true, shell: '', cursorBlink: true, fontLigatures: true,
+  reduceMotion: false, snap: true, magnet: 10, boot: true, shell: '', cursorBlink: true, fontLigatures: true,
   canvas: true
 };
 
@@ -48,6 +48,7 @@ export function applyTheme() {
   document.body.classList.toggle('scanlines', !!settings.scanlines && !minimal);
   document.body.classList.toggle('grid-on', !!settings.grid && !minimal);
   document.body.classList.toggle('reduce-motion', !!settings.reduceMotion);
+  document.body.classList.toggle('lite', !!settings.lite);
   if (window.monaco) defineMonacoTheme(window.monaco);
   bus.emit('theme:changed', t);
 }
@@ -121,7 +122,21 @@ export function xtermTheme() {
 
 export async function loadSettings() {
   try { Object.assign(settings, await call('store:get', 'settings', {})); } catch { /* defaults */ }
+  // First run on a weak computer: start light, so it runs smoothly from the first minute.
+  if (settings.lite === undefined) {
+    const hw = await call('app:hardware').catch(() => null);
+    settings.lite = !!(hw && hw.weak);
+    if (settings.lite) applyLite(true, false);
+    call('store:set', 'settings', settings).catch(() => {});
+  }
   applyTheme();
+}
+/** Light mode: no animation, glow, scanlines, minimap or boot screen. Turning it off leaves the rest as it was. */
+export function applyLite(on, save = true) {
+  settings.lite = on;
+  if (on) Object.assign(settings, { reduceMotion: true, boot: false, minimap: false, scanlines: false, glow: 0 });
+  else Object.assign(settings, { reduceMotion: false, minimap: true, glow: 1 });
+  if (save) setSetting('lite', on);
 }
 let saveTimer;
 export function setSetting(key, value) {

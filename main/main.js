@@ -11,6 +11,7 @@ const { createCore } = require('./registry');
   const legacy = path.join(app.getPath('appData'), 'PHANTOM');
   if (fs.existsSync(legacy) && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', legacy);
 }
+const winkeys = require('./native/winkeys');
 const { setupWebApps } = require('./webapps');
 
 const ROOT = path.join(__dirname, '..');
@@ -184,7 +185,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: Math.min(1600, area.width), height: Math.min(960, area.height),
     minWidth: Math.min(900, area.width), minHeight: Math.min(560, area.height),
-    backgroundColor: '#050807',
+    backgroundColor: '#050807', icon: path.join(ROOT, 'build', 'icon.png'),
     frame: false,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : undefined,
     show: false,
@@ -310,6 +311,7 @@ app.whenReady().then(() => {
   setupWebApps(() => mainWindow); // vets every <webview> attach and isolates web apps in their own session
   createWindow();
   startCanvasShortcuts();
+  startSnapKeys();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
@@ -318,6 +320,17 @@ app.whenReady().then(() => {
 // programs is the foreground window these keys are registered system-wide; otherwise they are released
 // so other applications keep them. Ctrl+Shift+S is only taken while a program inside Elysius IDE is in
 // front: in Elysius IDE's own page it stays the editor's "Save as" there.
+// Win+arrows belong to Windows and can't be registered, so they come from a keyboard hook (winkeys.js)
+// that is only in place while Elysius IDE has the keyboard.
+function startSnapKeys() {
+  const hook = winkeys.start({
+    wanted: () => !!mainWindow && !mainWindow.isDestroyed() && (mainWindow.isFocused() || !!(core && core.nativeIsForeground && core.nativeIsForeground())),
+    onArrow: (key) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('app:shortcut', { action: 'snap', key }); }
+  });
+  if (!hook) return;
+  mainWindow.on('focus', hook.sync); mainWindow.on('blur', hook.sync);
+  app.on('will-quit', hook.stop);
+}
 const CANVAS_KEYS = { 'CommandOrControl+Shift+A': 'left', 'CommandOrControl+Shift+D': 'right', 'CommandOrControl+Shift+W': 'up', 'CommandOrControl+Shift+S': 'down', 'CommandOrControl+Shift+F': 'free' };
 function startCanvasShortcuts() {
   const held = new Set();

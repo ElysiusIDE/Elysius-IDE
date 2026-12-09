@@ -6,8 +6,7 @@ const fsp = fs.promises;
 const os = require('os');
 const { run } = require('../util');
 
-let si = null;
-try { si = require('systeminformation'); } catch { /* optional */ }
+const si = require('../util').lazyModule('systeminformation');
 
 const SIGNALS = new Set(['SIGTERM', 'SIGKILL', 'SIGINT', 'SIGHUP', 'SIGSTOP', 'SIGCONT', 'SIGUSR1', 'SIGUSR2']);
 const HZ = 100; // USER_HZ is 100 on all mainstream Linux builds

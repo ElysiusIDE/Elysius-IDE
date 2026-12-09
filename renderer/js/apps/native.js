@@ -140,7 +140,7 @@ export default {
         h('button.btn.ghost', { title: 'Ask the program to close (it may ask to save)', on: { click: () => call('native:close', embed.id) } }, '✕ close app'));
       win.setTitle(embed.title || embed.name); win.setSub(basename(embed.exe || '')); win.setBadge('');
       byId.set(embed.id, {
-        focused: () => { if (wm.focused !== win) wm.focus(win); },
+        focused: () => { if (wm.focused !== win) wm.focus(win, { reveal: false }); },
         title: (t) => { embed.title = t; win.setTitle(t); },
         resized: ({ dx, dy, dw, dh }) => {
           // The program changed its own size or position: move and size this window by the same amount.

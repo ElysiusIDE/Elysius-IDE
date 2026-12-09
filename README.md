@@ -28,6 +28,23 @@ If a previous `npm install` failed partway, delete `node_modules` and `package-l
 
 For the intended look, install a programming font such as **JetBrains Mono**, Fira Code or Cascadia Code. Elysius IDE picks the first one it finds.
 
+## Install on Windows
+
+Run **Elysius-IDE-Setup-1.0.0.exe**. It installs for your user only (no administrator rights), adds a Start menu entry and a desktop shortcut, and starts the app. Windows may show a SmartScreen warning because the installer is not code-signed yet: choose *More info*, then *Run anyway*.
+
+To build it yourself:
+
+```bash
+npm install
+npm run dist        # dist/Elysius-IDE-Setup-<version>.exe (about 100 MB)
+npm run dist:dir    # the same app unpacked, in dist/win-unpacked (for testing)
+npm run icon        # redraws build/icon.png and build/icon.ico
+```
+
+The package holds only what Windows x64 uses: other platforms' native files, sources and maps are left out, and the English and Greek Chromium locales are kept. It starts faster than `npm start` because the heavy internet-collaboration library loads only when a session starts.
+
+**Slow computers.** On a PC with 4 GB of memory or less (or two processor cores or fewer) the first launch turns on **Light mode**: no animations, glow, minimap or start-up screen, and slower background polling. You can switch it any time in **Settings → Windows**, and turn graphics-card drawing off under **Settings → Graphics**.
+
 ## The window system
 
 | Action | How |
@@ -35,13 +52,13 @@ For the intended look, install a programming font such as **JetBrains Mono**, Fi
 | Move / raise | drag the title bar · click anywhere in a window |
 | Pan the desktop | the desktop is an endless 2D canvas: hold the right mouse button on empty space and drag (or middle-drag, or scroll; Shift+scroll goes sideways) to move around it. Each workspace remembers where you were |
 | Carry a window far away | hold **Alt** while dragging it against a screen edge and the canvas scrolls along |
-| Move between windows | **Ctrl+Shift+A / D** jump to the nearest window on the left / right, **Ctrl+Shift+W / S** above / below (wrapping around at the end). The view pans so the window is fully visible. These work wherever the keyboard is, including inside web apps and desktop programs running in Elysius IDE (Ctrl+Shift+S stays *Save as* in the editor) |
+| Move between windows | **Ctrl+Shift+A / D** jump to the nearest window on the left / right, **Ctrl+Shift+W / S** above / below (wrapping around at the end). The window you land on is centred, as it is when you pick one with Ctrl+Tab, Ctrl+1…9, Alt+letter, the taskbar or the dock. Clicking a window never moves the view. These work wherever the keyboard is, including inside web apps and desktop programs running in Elysius IDE (Ctrl+Shift+S stays *Save as* in the editor) |
 | Free look | **Ctrl+Shift+F** takes the focus off every window. Windows stuck to the screen edges (snapped or maximized) become ordinary windows on the plane, and desktop programs hide while you look around. Then right-drag anywhere to move around the plane and use the **mouse wheel to zoom** (down to 10%; over windows too) to see everything. Click a window to zoom back into it, or press Esc / Ctrl+Shift+F to return to 100% |
 | Find your way back | **Ctrl+Alt+Home** returns to the start · **Ctrl+Alt+Shift+arrows** pan by a screen · focusing a window from the taskbar or Ctrl+Tab brings it into view. Snapped and maximized windows stay pinned to the screen. Turn the canvas off in Settings |
 | Resize | drag any edge or corner (live size readout) |
 | Snap | drag to an edge (half), a corner (quarter) or the top (maximize). Hold **Alt** to disable snapping and magnets |
 | Magnetic alignment | windows snap to each other's edges (cyan guides). Set the threshold in Settings |
-| Keyboard snap | **Ctrl+←/→/↑/↓** like Win+arrows: halves → quarters, ↑ maximize, ↓ restore/minimize (also **Ctrl+Alt+arrows**). Turn off Ctrl+arrows in Settings to keep word jumps in the editor/terminal |
+| Keyboard snap | **Win+←/→/↑/↓**: halves → quarters, ↑ maximize, ↓ restore/minimize. **Ctrl+Alt+arrows** do the same (and are the keys to use outside Windows) |
 | Switch windows | **Ctrl+Tab** (hold Ctrl, tap Tab, release to switch; **Ctrl+Shift+Tab** goes back) |
 | Close window | **Ctrl+W** (unsaved files still ask first) |
 | Jump to a window | **Ctrl+1…9** focuses that window of the current workspace (the numbers are on the taskbar) |
@@ -161,7 +178,7 @@ Open **Desktop App** from the dock (the monitor icon), the desktop right-click m
 Two or more people (up to 9) can edit the same file at the same time, each seeing the others' cursors and selections in their own colour with a name tag.
 
 1. **Host:** open **Live Session** from the dock (the people icon) or the palette, then click **START SESSION**. Elysius IDE shows a session code (`XXXX-XXXX-XXXX-XXXX`). **COPY INVITE** copies it, ready to send. Once the window says *Online*, people can join from anywhere.
-2. **Join:** in your own Elysius IDE, open Live Session, paste the code and click **JOIN**. That's all: no address or port forwarding. For the most reliable connection, have both computers on the same **Tailscale** network (see below). (Same network? *Same-network options* also has **FIND SESSIONS** and a direct address field, tried at the same time.)
+2. **Join:** in your own Elysius IDE, open Live Session, paste the whole invite and click **Join**. The invite fills in both the code and the **Link** box; you can also type the host's link (it ends in `.ts.net`) there yourself. On the same network, **Find on network** works too.
 3. **Share files:** whoever owns a file shares it: **SHARE CURRENT FILE**, right-click a tab → *Share in live session*, or right-click it in the explorer. Everyone else clicks **OPEN** and edits along.
 4. **Save:** the file stays on its owner's disk. Ctrl+S from anyone saves it there. Chat lives in the Live Session window.
 

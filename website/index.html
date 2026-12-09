@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elysius IDE — Code on a desk, not in a tab</title>
+<meta name="description" content="An IDE built like a desk: floating windows on an endless canvas, live pair programming in the same file, and AI agent teams that review their own work. Join the early access list.">
+<meta name="theme-color" content="#050807">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="nav" aria-label="Primary">
+  <a class="brand" href="#top"><i></i>Elysius</a>
+  <ul>
+    <li><a href="#canvas">Canvas</a></li>
+    <li><a href="#collab">Live</a></li>
+    <li><a href="#workspaces">Workspaces</a></li>
+    <li><a href="#desktop">Desktop apps</a></li>
+    <li><a href="#apps">Tools</a></li>
+    <li><a href="#agents">Agents</a></li>
+  </ul>
+  <a class="join" href="#waitlist">Join waitlist</a>
+</nav>
+
+<header class="hero" id="top">
+  <div class="label">Elysius IDE · Early access</div>
+  <h1>Code on a desk,<br><span>not in a tab.</span></h1>
+  <p class="lede">Editor, terminal, Git, debugger, database and your teammates, all open at once on an endless canvas. You decide where everything lives.</p>
+  <div class="cta">
+    <a class="btn solid" href="#waitlist">Get early access</a>
+    <a class="btn ghost" href="#canvas">Watch it move ↓</a>
+  </div>
+
+  <div class="stage">
+    <div class="desk">
+      <div class="topbar"><b>ELYSIUS</b><span class="m">FILE</span><span class="m">EDIT</span><span class="m">VIEW</span><span class="m">RUN</span><span class="m">LAYOUT</span><span class="c">api-server <span style="color:var(--violet)">&nbsp;main</span></span><span class="ws"><i class="on">1</i><i>2</i><i>3</i><i>4</i></span></div>
+      <div class="dock"><i class="on"></i><i></i><i></i><hr><i></i><i></i><i></i><i></i></div>
+
+      <div class="win front" style="left:70px; top:58px; width:520px; height:330px">
+        <header>EDITOR <em>– □ ×</em></header>
+        <div class="tabs"><span class="on">server.ts</span><span>routes.ts <u></u></span><span>db.ts</span></div>
+        <div class="body code">
+          <div><span class="n">1</span><span><span class="k">import</span> { <span class="f">createServer</span> } <span class="k">from</span> <span class="s">'./http'</span></span></div>
+          <div><span class="n">2</span><span></span></div>
+          <div><span class="n">3</span><span><span class="k">const</span> app = <span class="f">createServer</span>({ port: <span class="a">8080</span> })</span></div>
+          <div><span class="n">4</span><span></span></div>
+          <div><span class="n">5</span><span>app.<span class="f">get</span>(<span class="s">'/health'</span>, (req, res) =&gt; {</span></div>
+          <div><span class="n">6</span><span>  res.<span class="f">json</span>({ ok: <span class="k">true</span>, up: process.<span class="f">uptime</span>() })<span class="caret"></span></span></div>
+          <div><span class="n">7</span><span>})</span></div>
+          <div><span class="n">8</span><span></span></div>
+          <div><span class="n">9</span><span><span class="c">// every window below is a real tool</span></span></div>
+        </div>
+      </div>
+
+      <div class="win" style="left:610px; top:42px; width:440px; height:196px">
+        <header>TERMINAL <em>– □ ×</em></header>
+        <div class="body term">
+          <div><span class="p">~/api-server</span> <span class="d">$</span> npm run dev</div>
+          <div class="d">listening on :8080</div>
+          <div class="d">GET /health 200 2ms</div>
+          <div class="d">GET /health 200 1ms</div>
+          <div><span class="p">~/api-server</span> <span class="d">$</span> <span class="caret" style="height:12px;width:6px;vertical-align:-2px"></span></div>
+        </div>
+      </div>
+
+      <div class="win hide-s" style="left:610px; top:258px; width:210px; height:170px">
+        <header>SYSTEM <em>– □ ×</em></header>
+        <div class="body">
+          <div class="d" style="color:var(--dim)">CPU <span style="color:var(--hi)">23%</span></div><div class="bar"><i style="width:23%"></i></div>
+          <div style="color:var(--dim);margin-top:9px">MEM <span style="color:var(--hi)">61%</span></div><div class="bar"><i style="width:61%"></i></div>
+          <div style="color:var(--dim);margin-top:9px">NET <span style="color:var(--hi)">4.2 MB/s</span></div><div class="bar"><i style="width:38%"></i></div>
+        </div>
+      </div>
+
+      <div class="win hide-s" style="left:840px; top:258px; width:210px; height:170px">
+        <header>GIT <em>– □ ×</em></header>
+        <div class="body">
+          <div style="color:var(--violet)">main</div>
+          <div><span class="a">M</span> server.ts</div>
+          <div><span class="a">M</span> routes.ts</div>
+          <div><span style="color:var(--accent)">A</span> health.test.ts</div>
+          <div style="color:var(--mute);margin-top:6px">3 changes · 1 ahead</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<hr class="rule">
+
+<!-- CANVAS -->
+<section id="canvas">
+  <div class="wrap">
+    <div class="head rev">
+      <div class="label">01 — The canvas</div>
+      <h2>Your screen was never <span>big enough.</span></h2>
+      <p>So we removed the edges. Drag windows anywhere, snap them into place, then zoom out to 10% and see everything you have open. Close the app and it all comes back exactly where you left it.</p>
+    </div>
+
+    <div class="canvas rev" id="board">
+      <div class="snap" id="snapbox"></div>
+      <div class="plane" id="plane">
+      <div class="win front" style="left:40px; top:44px; width:380px; height:250px">
+        <header>EDITOR <em>– □ ×</em></header>
+        <div class="tabs"><span class="on">App.tsx</span><span>store.ts</span><span>index.css</span></div>
+        <div class="body code">
+          <div><span class="n">1</span><span><span class="k">export function</span> <span class="f">App</span>() {</span></div>
+          <div><span class="n">2</span><span>  <span class="k">return</span> (</span></div>
+          <div><span class="n">3</span><span>    &lt;<span class="f">Shell</span>&gt;</span></div>
+          <div><span class="n">4</span><span>      &lt;<span class="f">Canvas</span> /&gt;</span></div>
+          <div><span class="n">5</span><span>    &lt;/<span class="f">Shell</span>&gt;</span></div>
+          <div><span class="n">6</span><span>  )</span></div>
+          <div><span class="n">7</span><span>}</span></div>
+        </div>
+      </div>
+      <div class="win" style="left:460px; top:70px; width:330px; height:200px">
+        <header>TERMINAL <em>– □ ×</em></header>
+        <div class="body term"><div><span class="p">~/app</span> <span class="d">$</span> npm test</div><div class="d">✓ 42 passed</div><div class="d">done in 3.1s</div></div>
+      </div>
+      <div class="win" style="left:690px; top:330px; width:300px; height:190px">
+        <header>DATABASE <em>– □ ×</em></header>
+        <div class="body"><div style="color:var(--dim)">SELECT * FROM users</div><div style="margin-top:6px">1  ada      admin</div><div>2  linus    dev</div><div>3  grace    dev</div></div>
+      </div>
+      <div class="win" style="left:120px; top:340px; width:340px; height:190px">
+        <header>API TESTER <em>– □ ×</em></header>
+        <div class="body"><div><span class="a">GET</span> /v1/users</div><div style="color:var(--accent);margin-top:4px">200 OK · 38ms</div><div style="color:var(--dim);margin-top:6px">{ "count": 3 }</div></div>
+      </div>
+      <div class="win" style="left:1080px; top:60px; width:340px; height:210px">
+        <header>DEBUGGER <em>– □ ×</em></header>
+        <div class="body"><div style="color:var(--amber)">paused · server.ts:6</div><div style="margin-top:6px;color:var(--dim)">req = { path: "/health" }</div><div style="color:var(--dim)">res = ServerResponse</div></div>
+      </div>
+      <div class="win" style="left:1500px; top:300px; width:340px; height:210px">
+        <header>SSH — prod-01 <em>– □ ×</em></header>
+        <div class="body term"><div><span class="p">deploy@prod-01</span> <span class="d">$</span> uptime</div><div class="d">up 41 days, load 0.12</div></div>
+      </div>
+      <div class="win" style="left:1020px; top:380px; width:380px; height:200px">
+        <header>AGENT TEAM <em>– □ ×</em></header>
+        <div class="body"><div>orchestrator <span style="color:var(--accent)">plan approved</span></div><div style="color:var(--dim)">3 workers · 3 branches</div></div>
+      </div>
+      </div>
+      <div class="flabel">FREE LOOK · drag to move · scroll to zoom · click a window to return</div>
+      <div class="hint"><span class="kbd">drag</span> any window <span class="kbd" style="margin-left:10px">Win ←→</span> snap <button class="kbd" id="fl" type="button" style="margin-left:10px;background:none;cursor:pointer;font-family:inherit;pointer-events:auto">Ctrl+Shift+F</button> free look</div>
+    </div>
+
+    <div class="facts">
+      <div class="rev"><h3>Snap without thinking</h3><p>Halves, quarters, full screen. Windows lock to each other's edges, so tidy takes no effort.</p></div>
+      <div class="rev"><h3>Break a window free</h3><p>Pop any tool out into its own OS window. It keeps running even after you close the IDE.</p></div>
+      <div class="rev"><h3>Free look</h3><p>See the whole plane at once, then click any window to dive straight back in. Try it above.</p></div>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- COLLAB -->
+<section id="collab">
+  <div class="wrap split">
+    <div class="rev">
+      <div class="label">02 — Live sessions</div>
+      <h2 style="font-size:clamp(40px,5.4vw,72px);margin-top:22px">Pair programming, <span>minus the screen share.</span></h2>
+      <p style="margin:26px 0 0;color:var(--dim);font-size:19px">Send one code and your teammate is typing in your file seconds later. Everyone gets their own cursor, colour and name tag. No sign-ups, no server in the middle, and the file never leaves your disk.</p>
+      <div class="people"><span style="background:var(--accent)">D</span><span style="background:var(--cyan)">M</span><span style="background:var(--violet)">K</span><span style="background:var(--amber)">+6</span></div>
+      <ul class="list">
+        <li><b>Up to 9 people</b><span>per session</span></li>
+        <li><b>Peer to peer</b><span>direct connection</span></li>
+        <li><b>AES-256 encrypted</b><span>your code is the key</span></li>
+        <li><b>Typing at once is fine</b><span>edits always converge</span></li>
+      </ul>
+    </div>
+
+    <div class="collab rev">
+      <div class="win front" style="left:0; top:0; width:100%; height:330px">
+        <header>EDITOR — checkout.ts <em><span class="live"><i></i>3 online</span></em></header>
+        <div class="tabs"><span class="on">checkout.ts</span><span>cart.ts</span></div>
+        <div class="body code" style="position:relative">
+          <div><span class="n">1</span><span><span class="k">export async function</span> <span class="f">checkout</span>(cart: Cart) {</span></div>
+          <div><span class="n">2</span><span>  <span class="k">const</span> total = cart.items.<span class="f">reduce</span>(sum, <span class="a">0</span>)</span></div>
+          <div><span class="n">3</span><span>  <span class="k">if</span> (total &lt;= <span class="a">0</span>) <span class="k">throw new</span> <span class="f">Error</span>(<span class="s">'empty'</span>)</span></div>
+          <div><span class="n">4</span><span>  <span class="k">const</span> tax = <span class="f">vat</span>(total, cart.country)</span></div>
+          <div><span class="n">5</span><span>  <span class="k">return await</span> <span class="f">charge</span>(total + tax)</span></div>
+          <div><span class="n">6</span><span>}</span></div>
+          <span class="cur cy" style="left:272px; top:46px"></span><span class="tag cy" style="left:272px; top:46px">Maria</span>
+          <span class="cur vi" style="left:182px; top:102px; animation:hop 6s steps(1) infinite"></span><span class="tag vi" style="left:182px; top:102px; animation:hop 6s steps(1) infinite">Kostas</span>
+          <span class="cur" style="left:96px; top:134px; background:var(--accent)"></span>
+        </div>
+      </div>
+      <div class="win chat" style="right:-6px; bottom:6px; width:290px; height:190px; z-index:3">
+        <header>LIVE SESSION <em>□ ×</em></header>
+        <div class="body">
+          <p><b style="color:var(--cyan)">Maria</b> <span style="color:var(--dim)">vat() returns NaN for GR?</span></p>
+          <p><b style="color:var(--violet)">Kostas</b> <span style="color:var(--dim)">fixing it now, one sec</span></p>
+          <p><b style="color:var(--accent)">You</b> <span style="color:var(--dim)">saved. it's on my disk</span></p>
+          <p style="color:var(--mute);margin-top:10px">Session code · XXXX-XXXX-XXXX-XXXX</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- WORKSPACES -->
+<section id="workspaces">
+  <div class="wrap">
+    <div class="head rev">
+      <div class="label">03 — Workspaces &amp; tabs</div>
+      <h2>Switch rooms, <span>not tabs.</span></h2>
+      <p>Every workspace is its own folder with its own windows. Press Ctrl+Alt+1 to 9 and the explorer, terminals, search and Git all move with you. Inside each editor, tabs work the way you expect.</p>
+    </div>
+    <div class="wsrow" id="wsrow">
+      <button class="ws-card on rev" type="button"><div class="mini">
+        <i style="left:10%;top:14%;width:52%;height:70%"></i><i style="left:66%;top:14%;width:26%;height:32%"></i><i style="left:66%;top:52%;width:26%;height:32%"></i></div>
+        <div class="meta"><b>1 · frontend</b><span>Ctrl+Alt+1</span></div><div class="path">~/work/shop-web</div></button>
+      <button class="ws-card rev" type="button"><div class="mini">
+        <i style="left:8%;top:14%;width:40%;height:70%"></i><i style="left:52%;top:14%;width:40%;height:70%"></i></div>
+        <div class="meta"><b>2 · api</b><span>Ctrl+Alt+2</span></div><div class="path">~/work/shop-api</div></button>
+      <button class="ws-card rev" type="button"><div class="mini">
+        <i style="left:8%;top:12%;width:84%;height:40%"></i><i style="left:8%;top:56%;width:40%;height:30%"></i><i style="left:52%;top:56%;width:40%;height:30%"></i></div>
+        <div class="meta"><b>3 · debug bay</b><span>Ctrl+Alt+3</span></div><div class="path">~/work/shop-api</div></button>
+      <button class="ws-card rev" type="button"><div class="mini">
+        <i style="left:8%;top:14%;width:26%;height:70%"></i><i style="left:37%;top:14%;width:26%;height:70%"></i><i style="left:66%;top:14%;width:26%;height:70%"></i></div>
+        <div class="meta"><b>4 · notes</b><span>Ctrl+Alt+4</span></div><div class="path">~/Documents/notes</div></button>
+    </div>
+    <div class="facts">
+      <div class="rev"><h3>Save a setup once</h3><p>Capture every window, open file and terminal folder. Bring it back in one click, or start from a preset.</p></div>
+      <div class="rev"><h3>Boards</h3><p>Pin a screen-sized frame to the canvas. Everything on it moves, tiles and snaps as one.</p></div>
+      <div class="rev"><h3>Pick up mid-thought</h3><p>Your windows, positions and open files are restored automatically on launch.</p></div>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- DESKTOP APPS -->
+<section id="desktop">
+  <div class="wrap split flip">
+    <div class="dapps rev">
+      <div class="win" style="left:0; top:0; width:68%; height:300px">
+        <header>DESKTOP APP — Spreadsheet <em>– □ ×</em></header>
+        <div class="body" style="padding:0">
+          <div class="sheet">
+            <div class="r h"><span></span><span>A</span><span>B</span><span>C</span><span>D</span></div>
+            <div class="r"><span>1</span><span>Month</span><span>Visits</span><span>Signups</span><span>Rate</span></div>
+            <div class="r"><span>2</span><span>Sep</span><span>12,400</span><span>310</span><span>2.5%</span></div>
+            <div class="r"><span>3</span><span>Oct</span><span>15,900</span><span>462</span><span>2.9%</span></div>
+            <div class="r"><span>4</span><span>Nov</span><span>21,300</span><span>745</span><span>3.5%</span></div>
+            <div class="r"><span>5</span><span>Dec</span><span>26,100</span><span>940</span><span>3.6%</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="win front" style="right:0; top:70px; width:46%; height:200px; z-index:2">
+        <header>EDITOR — metrics.py <em>– □ ×</em></header>
+        <div class="body code">
+          <div><span class="n">1</span><span><span class="k">import</span> pandas <span class="k">as</span> pd</span></div>
+          <div><span class="n">2</span><span>df = pd.<span class="f">read_excel</span>(<span class="s">'visits.xlsx'</span>)</span></div>
+          <div><span class="n">3</span><span><span class="f">print</span>(df.<span class="f">tail</span>())</span></div>
+        </div>
+      </div>
+      <div class="win" style="left:6%; top:260px; width:50%; height:150px; z-index:3">
+        <header>DESKTOP APP — Music <em>– □ ×</em></header>
+        <div class="body"><div style="color:var(--hi)">Focus mix</div><div style="color:var(--dim)">2:14 / 3:48</div><div class="bar"><i style="width:58%"></i></div></div>
+      </div>
+      <div class="pick" style="right:2%; top:290px; z-index:4">
+        <div class="label" style="font-size:10.5px;margin-bottom:10px">Installed apps</div>
+        <div>Spreadsheet</div><div>Music</div><div>Image editor</div><div class="on">Browse…</div>
+      </div>
+    </div>
+
+    <div class="rev">
+      <div class="label">04 — Desktop apps</div>
+      <h2 style="font-size:clamp(40px,5.4vw,72px);margin-top:22px">Bring your other apps <span>inside.</span></h2>
+      <p style="margin:26px 0 0;color:var(--dim);font-size:19px">Spotify, Excel, Photoshop, a game launcher, even another editor. Open any program as a window on your canvas. It snaps, resizes, pans and switches workspaces just like the built-in tools.</p>
+      <ul class="list">
+        <li><b>Pick from your Start Menu</b><span>or grab a window that's already open</span></li>
+        <li><b>Part of the canvas</b><span>drag, snap, minimize, pan</span></li>
+        <li><b>Never trapped</b><span>release it back to the desktop anytime</span></li>
+        <li><b>Right-click, Open with Elysius</b><span>files and .exe run inside</span></li>
+      </ul>
+      <p class="fine">Windows only for now.</p>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- APPS -->
+<section id="apps">
+  <div class="wrap">
+    <div class="head rev">
+      <div class="label">05 — In the box</div>
+      <h2>Stop hunting for <span>extensions.</span></h2>
+      <p>Everything below ships with the IDE, and none of it is a mock-up: real shells, live system data, your own Git. Open as many of each as you like.</p>
+    </div>
+    <div class="apps rev">
+      <div class="app"><em>01</em><b>Editor</b><small>Monaco, with tabs, split views and live diffs.</small></div>
+      <div class="app"><em>02</em><b>Terminal</b><small>A real PTY. Run, resize, pop it out.</small></div>
+      <div class="app"><em>03</em><b>Git</b><small>Status, branches and diffs, using your Git.</small></div>
+      <div class="app"><em>04</em><b>Debugger</b><small>Step through Node, Python, C, Rust, Go and C#.</small></div>
+      <div class="app"><em>05</em><b>Database</b><small>Connect, query, browse results.</small></div>
+      <div class="app"><em>06</em><b>SSH</b><small>Remote sessions next to local ones.</small></div>
+      <div class="app"><em>07</em><b>API tester</b><small>Send requests, inspect every response.</small></div>
+      <div class="app"><em>08</em><b>System monitor</b><small>CPU, memory and network, live.</small></div>
+      <div class="app"><em>09</em><b>Network</b><small>Open ports and connections at a glance.</small></div>
+      <div class="app"><em>10</em><b>Processes</b><small>Find what's running and stop it.</small></div>
+      <div class="app"><em>11</em><b>Logs &amp; events</b><small>Tail anything, filter as you go.</small></div>
+      <div class="app"><em>12</em><b>Tests</b><small>Run suites and see failures inline.</small></div>
+      <div class="app"><em>13</em><b>Security audit</b><small>Scan your project locally, no upload.</small></div>
+      <div class="app"><em>14</em><b>Architecture</b><small>See how your code connects.</small></div>
+      <div class="app"><em>15</em><b>Markdown &amp; JSON</b><small>Live preview and a tree for both.</small></div>
+      <div class="app"><em>16</em><b>Desktop apps</b><small>Run Spotify, Excel or any program in a window.</small></div>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- AGENTS -->
+<section id="agents">
+  <div class="wrap">
+    <div class="head rev">
+      <div class="label">06 — Agents</div>
+      <h2>Hand off the work. <span>Keep the final say.</span></h2>
+      <p>Chat with one coding agent, or give a goal to a whole team. Use the Claude, ChatGPT or Copilot subscription you already pay for, or an API key.</p>
+    </div>
+    <div class="flow rev">
+      <div class="step"><div class="label">Plan</div><h3>It reads before it writes.</h3><p>An orchestrator studies your code read-only and proposes tasks. You edit, drop or reassign them before anything runs.</p></div>
+      <div class="step"><div class="label">Build</div><h3>Every worker gets a branch.</h3><p>Tasks run in parallel in separate git worktrees, so they never touch your files. A live window shows each edit as it lands.</p>
+        <div class="branches"><span>elysius/orch-auth</span> · working<br><span>elysius/orch-tests</span> · working<br><span>elysius/orch-docs</span> · in review</div></div>
+      <div class="step"><div class="label">Merge</div><h3>Nothing lands without you.</h3><p>Each result is reviewed and fixed before it merges. You get one combined diff and accept it file by file.</p></div>
+    </div>
+  </div>
+</section>
+
+<div class="strip">
+  <div class="wrap">
+    <div class="rev"><strong>∞</strong><span>canvas, zoomable to 10%</span></div>
+    <div class="rev"><strong>9</strong><span>people in one live file</span></div>
+    <div class="rev"><strong>25+</strong><span>built-in tools, ready to open</span></div>
+    <div class="rev"><strong>0</strong><span>accounts needed to use the IDE</span></div>
+  </div>
+</div>
+
+<!-- WAITLIST -->
+<section class="wait" id="waitlist">
+  <div class="wrap">
+    <div class="label rev">Early access</div>
+    <h2 class="rev" style="margin-top:24px">Be at the desk<br><span>when it opens.</span></h2>
+    <p class="rev">The first public build is close. Leave your email and we'll write you once, the day it's ready. No newsletter, no follow-ups.</p>
+    <form class="rev" id="wl" novalidate>
+      <input type="email" name="email" placeholder="you@email.com" aria-label="Email address" required>
+      <button type="submit">Save my seat</button>
+    </form>
+    <div class="note" id="note">Windows first. macOS and Linux to follow.</div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Elysius IDE</span>
+    <span><a href="#top">Back to top ↑</a></span>
+  </div>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>

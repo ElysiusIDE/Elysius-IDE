@@ -104,7 +104,7 @@ const taskOrder = () => wm.windows.filter((w) => w.ws === wm.active && !w.closed
 function focusNth(i) {
   const w = taskOrder()[i];
   if (!w) { toast(`there is no window ${i + 1} on this workspace`, 'info', 'Window', 1200); return; }
-  wm.restore(w); wm.focus(w);
+  wm.go(w);
 }
 function duplicateFocused() {
   const w = wm.focused;
@@ -167,7 +167,7 @@ export function commands() {
     { group: 'board', label: 'New board from the windows on screen', icon: 'layout', key: 'Ctrl+Alt+Shift+B', run: () => newBoard({ adopt: true }) },
     ...wm.boardsOf().map((b) => ({ group: 'board', label: `Go to ${b.name}`, icon: 'layout', run: () => wm.goToBoard(b) })),
     { group: 'canvas', label: 'Canvas: back to the start', icon: 'layout', key: 'Ctrl+Alt+Home', run: goHome },
-    { group: 'canvas', label: 'Canvas: go to the focused window', icon: 'layout', run: () => wm.focused && wm.reveal(wm.focused, true) },
+    { group: 'canvas', label: 'Canvas: go to the focused window', icon: 'layout', run: () => wm.focused && wm.center(wm.focused) },
     { group: 'canvas', label: 'Canvas: bring every window into view (tile)', icon: 'layout', run: () => wm.tile() },
     { group: 'canvas', label: 'Canvas: free look (unfocus all, right-drag to move, wheel to zoom)', icon: 'layout', key: 'Ctrl+Shift+F', run: toggleFree },
     { group: 'canvas', label: 'Canvas: go to the window on the left', icon: 'layout', key: 'Ctrl+Shift+A', run: () => focusDir('left') },
@@ -290,7 +290,7 @@ function buildTopbar() {
       { label: 'Magnetic alignment', check: settings.magnet > 0, action: () => setSetting('magnet', settings.magnet > 0 ? 0 : 10) },
       '-',
       { header: 'Windows' },
-      ...wm.windows.filter((w) => w.ws === wm.active).map((w) => ({ label: w.title + (w.sub ? ', ' + w.sub.slice(-30) : ''), check: w === wm.focused, action: () => { wm.restore(w); wm.focus(w); } }))
+      ...wm.windows.filter((w) => w.ws === wm.active).map((w) => ({ label: w.title + (w.sub ? ', ' + w.sub.slice(-30) : ''), check: w === wm.focused, action: () => wm.go(w) }))
     ],
     LAYOUT: async () => {
       const l = await layouts();
@@ -421,13 +421,13 @@ function buildDock() {
       b.addEventListener('click', (e) => {
         const existing = wm.ofApp(id).filter((w) => w.ws === wm.active);
         if (e.shiftKey || !existing.length || app.singleton) wm.open(id);
-        else { const w = wm.recent(id); if (w.min) wm.restore(w); if (w === wm.focused && !e.altKey) wm.open(id); else wm.focus(w); }
+        else { const w = wm.recent(id); if (w === wm.focused && !w.min && wm.inView(w) && !e.altKey) wm.open(id); else wm.go(w); }
       });
       b.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         const wins = wm.ofApp(id);
         menu(e.clientX, e.clientY, [{ header: app.title }, { label: 'New window', action: () => wm.open(id) },
-          ...(wins.length ? ['-', ...wins.map((w) => ({ label: `${w.title}${w.sub ? ' · ' + w.sub.slice(-28) : ''}  [${nameOf(w.ws)}]`, action: () => { wm.switchWorkspace(w.ws); wm.restore(w); wm.focus(w); } })), '-', { label: `Close all (${wins.length})`, danger: true, action: () => wins.forEach((w) => wm.close(w)) }] : [])]);
+          ...(wins.length ? ['-', ...wins.map((w) => ({ label: `${w.title}${w.sub ? ' · ' + w.sub.slice(-28) : ''}  [${nameOf(w.ws)}]`, action: () => wm.go(w) })), '-', { label: `Close all (${wins.length})`, danger: true, action: () => wins.forEach((w) => wm.close(w)) }] : [])]);
       });
       tooltip(b, app.title, app.key || '');
       dock.appendChild(b);
@@ -458,7 +458,7 @@ function buildTaskbar() {
     tasks.innerHTML = '';
     for (const [n, w] of list.entries()) {
       const b = h('button.task' + (w === wm.focused ? '.focus' : '') + (w.min ? '.min' : ''), { 'data-win': w.id, title: `${w.title}${w.sub ? ', ' + w.sub : ''}`, html: `${n < 9 ? `<i class="tnum">${n + 1}</i>` : ''}${icon(w.app.icon)}<span>${esc(w.title)}${w.sub ? ' <span class="c-dim">' + esc(basename(w.sub)) + '</span>' : ''}</span>${w.pinned ? '<span class="pin">▲</span>' : ''}` });
-      b.addEventListener('click', () => { if (w === wm.focused && !w.min) wm.minimize(w); else { wm.restore(w); wm.focus(w); } });
+      b.addEventListener('click', () => { if (w === wm.focused && !w.min && wm.inView(w)) wm.minimize(w); else wm.go(w); });
       b.addEventListener('auxclick', (e) => { if (e.button === 1) wm.close(w); });
       b.addEventListener('contextmenu', (e) => { e.preventDefault(); wm.windowMenu(w, e.clientX, e.clientY - 300); });
       tasks.appendChild(b);
@@ -507,7 +507,7 @@ function switcherStep(dir) {
     if (!cur.length) return;
     const list = [...wm.history].reverse().filter((w) => cur.includes(w));
     for (const w of [...cur].sort((a, b) => b.z - a.z)) if (!list.includes(w)) list.push(w);
-    if (list.length === 1) { wm.restore(list[0]); wm.focus(list[0]); return; }
+    if (list.length === 1) { wm.go(list[0]); return; }
     sw = { list, i: 0, el: h('div.wswitch'), shown: false };
     sw.timer = setTimeout(() => { if (sw) { sw.shown = true; sw.el.classList.add('on'); } }, 120); // quick taps don't flash
     document.getElementById('overlay-root').appendChild(sw.el);
@@ -529,7 +529,7 @@ function renderSwitcher() {
 function switcherCommit() {
   if (!sw) return;
   const w = sw.list[sw.i]; clearTimeout(sw.timer); sw.el.remove(); sw = null;
-  if (w && !w.closed) { wm.restore(w); wm.focus(w); }
+  if (w && !w.closed) wm.go(w);
 }
 function switcherCancel() { if (!sw) return; clearTimeout(sw.timer); sw.el.remove(); sw = null; }
 
@@ -559,8 +559,9 @@ function keybindings() {
       wm.windowMenu(w, r.left + 8, r.bottom, { keyboard: true });
     }
   }, true);
-  on('app:shortcut', ({ action }) => {
+  on('app:shortcut', ({ action, key }) => {
     if (overlayOpen()) return;
+    if (action === 'snap') { if (wm.focused) wm.arrowSnap(wm.focused, key); return; }
     if (action === 'free') toggleFree();
     else focusDir(action);
   });
@@ -619,15 +620,16 @@ function keybindings() {
     else if (ctrl && e.altKey && e.code === 'KeyL') { stop(); saveLayoutAs(); }
     else if (ctrl && e.altKey && k === 'Home') { stop(); goHome(); }
     else if (ctrl && e.altKey && e.shiftKey && k.startsWith('Arrow')) { stop(); panStep(k); }
-    else if (ctrl && !e.shiftKey && f && k.startsWith('Arrow') && (e.altKey || (settings.ctrlArrowSnap && !overlayOpen() && !isFormField(e.target)))) {
-      // Ctrl+arrows (like Win+arrows) and Ctrl+Alt+arrows: halves → quarters, ↑ maximize, ↓ restore / minimize.
+    else if (ctrl && e.altKey && !e.shiftKey && f && k.startsWith('Arrow')) {
+      // Ctrl+Alt+arrows, the same as Win+arrows: halves → quarters, ↑ maximize, ↓ restore / minimize.
       stop(); wm.arrowSnap(f, k);
     }
   }, true);
   document.addEventListener('keyup', (e) => { if (sw && (e.key === 'Control' || e.key === 'Meta')) switcherCommit(); }, true);
   addEventListener('blur', () => switcherCommit());
 }
-// Plain text boxes (filters, forms) keep Ctrl+arrow word jumps; Monaco and xterm don't count.
+
+// Text boxes and form controls keep their own keys.
 const isFormField = (t) => !!(t && t.matches && t.matches('input:not([type=checkbox]):not([type=range]), select, textarea.inp, textarea:not(.inputarea):not(.xterm-helper-textarea)'));
 
 async function quit() {

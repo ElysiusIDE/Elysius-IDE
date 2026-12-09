@@ -58,7 +58,7 @@ export default {
       root.innerHTML = '';
       const name = h('input.inp', { value: saved.name || info.user || '', placeholder: 'your display name', spellcheck: false });
       const port = h('input.inp', { value: saved.port || '7457', spellcheck: false, style: { width: '90px' } });
-      const addr = h('input.inp', { value: saved.address || '', placeholder: '192.168.1.20  (several? separate with commas)', spellcheck: false });
+      const addr = h('input.inp', { value: saved.address || '', placeholder: 'elysius-pc.tailnet.ts.net', spellcheck: false });
       const code = h('input.inp.live-code-in', { placeholder: 'XXXX-XXXX-XXXX-XXXX', spellcheck: false });
       const hostBtn = h('button.btn.primary', { on: { click: async () => {
         if (busy) return; busy = true; hostBtn.disabled = true;
@@ -74,14 +74,14 @@ export default {
         try { await live.join({ address: addr.value.trim(), code: code.value.trim(), name: name.value.trim() }); } catch (e) { fail(e, 'Join'); }
         busy = false; joinBtn.disabled = false; joinBtn.textContent = 'Join';
       } } }, 'Join');
-      code.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinBtn.click(); });
+      for (const el of [code, addr]) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinBtn.click(); });
       // Accept a pasted invite ("… 192.168.1.20:7457 or 100.x.y.z:7457 … ABCD-EFGH-…") in either box and
       // split it into both fields. Every address is kept: JOIN tries them all and uses whichever answers.
       const onPaste = (e) => {
         const t = (e.clipboardData || {}).getData ? e.clipboardData.getData('text') : '';
         const c = /[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}/i.exec(t); const a = extractAddrs(t);
         // The code alone is enough (found over the internet); same-network addresses are a bonus.
-        if (c) { e.preventDefault(); code.value = c[0].toUpperCase(); addr.value = a.join(', '); toast('code pasted: click JOIN', 'info', 'Live', 1800); }
+        if (c) { e.preventDefault(); code.value = c[0].toUpperCase(); addr.value = a.join(', '); toast('Invite pasted. Click Join.', 'info', 'Live', 1800); }
       };
       code.addEventListener('paste', onPaste); addr.addEventListener('paste', onPaste);
       // LAN discovery
@@ -115,11 +115,10 @@ export default {
             firewallBox())),
         h('div.live-card',
           h('div.hdr', 'Join'),
-          h('div.c-dim.live-help', 'Paste the invite from the host.'),
-          field('Code', code), h('div.live-row', h('span.sp'), joinBtn),
-          h('details.live-adv', { open: !!addr.value }, h('summary', 'Same-network options'),
-            h('div.c-dim.live-help', 'Optional: connect directly on the same network.'),
-            h('div.live-row', h('span.sp'), findBtn), found, field('HOST ADDRESS (optional)', addr)))
+          h('div.c-dim.live-help', 'Paste the whole invite into either box.'),
+          field('Code', code), field('Link from the host', addr), h('div.live-row', h('span.sp'), joinBtn),
+          h('details.live-adv', h('summary', 'Host on the same network?'),
+            h('div.live-row', h('span.sp'), findBtn), found))
       );
       win.setSub('offline'); win.setBadge('');
     }
@@ -134,7 +133,7 @@ export default {
         const lan = s.port ? (reachable.length ? reachable : s.addresses).map((a) => `${a.address}:${s.port}`).join(', ') : '';
         const tsAddr = () => (s.tailscale && s.tailscale.running && s.port ? `${s.tailscale.ip}:${s.port}` : '');
         const funnelAddr = () => (s.funnel && s.funnel.state === 'ready' ? `${s.funnel.name}:${s.funnel.port}` : '');
-        const inviteText = () => `Join my Elysius IDE live session: open Elysius IDE → Live Session, paste this and click JOIN.\ncode: ${s.code}${funnelAddr() ? `\n(link: ${funnelAddr()})` : ''}${tsAddr() ? `\n(Tailscale: ${tsAddr()})` : ''}${lan ? `\n(same network: ${lan})` : ''}`;
+        const inviteText = () => `Join my Elysius IDE live session: open Elysius IDE → Live Session, paste this and click Join.\ncode: ${s.code}${funnelAddr() ? `\n(link: ${funnelAddr()})` : ''}${tsAddr() ? `\n(Tailscale: ${tsAddr()})` : ''}${lan ? `\n(same network: ${lan})` : ''}`;
         // Reachable from anywhere over Tailscale and/or direct peer-to-peer.
         const t = s.tailscale;
         const tsReady = !!(t && t.running && s.port);
@@ -151,8 +150,9 @@ export default {
           }[s.p2p] || null);
         head.append(
           h('div.hdr', 'Hosting', h('span.sp'), h('span.pill.c-acc', '● live')),
-          h('div.live-code', { title: 'click to copy', on: { click: () => { copy(s.code); toast('session code copied'); } } }, s.code),
-          h('div.c-dim.live-help', 'Send the invite to the people joining.'),
+          h('div.live-code', { title: 'click to copy the invite', on: { click: () => { copy(inviteText()); toast('invite copied'); } } }, s.code),
+          funnelAddr() ? h('div.live-row', h('span.c-dim', 'Link'), h('span.live-addr', { title: 'click to copy', on: { click: () => { copy(funnelAddr()); toast('link copied'); } } }, funnelAddr())) : null,
+          h('div.c-dim.live-help', funnelAddr() ? 'Send the invite. It holds the code and the link.' : 'Wait for the link to appear before sending the invite to someone on another network.'),
           net,
           h('div.live-row', h('button.btn.primary', { on: { click: () => { copy(inviteText()); toast('invite copied: send it to your collaborator'); } } }, 'Copy invite'), h('span.sp'), h('button.btn.danger', { on: { click: async () => { if (await confirm('End session', 'End the live session for everyone?', { danger: true, ok: 'End session' })) live.leave(); } } }, 'End session')),
           h('details.live-adv', h('summary', 'Same-network details'),

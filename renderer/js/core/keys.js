@@ -24,7 +24,7 @@ export function toolKey(letter, fresh) {
   if (!t || !wm.apps.has(t[0])) return false;
   const id = t[0];
   const w = fresh ? null : wm.recent(id);
-  if (w) { wm.restore(w); wm.focus(w); wm.reveal(w); }
+  if (w) wm.go(w);
   else wm.open(id, id === 'terminal' ? { state: { cwd: project.root } } : {});
   return true;
 }
@@ -59,7 +59,7 @@ export const GROUPS = [
     ['Ctrl+Tab', 'switch window (hold Ctrl)'], ['Ctrl+1 … 9', 'window 1 … 9 (numbers on the taskbar)'], ['Ctrl+W', 'close window']
   ]],
   ['Arrange', 'Ctrl+Alt + a key', [
-    ['Ctrl+Alt+← → ↑ ↓', 'snap: halves, quarters, maximize, restore (also Ctrl+arrows)'], ['Ctrl+Alt+1 … 9', 'go to workspace (Shift: move the window there)'],
+    ['Win+← → ↑ ↓', 'snap: halves, quarters, maximize, restore (also Ctrl+Alt+arrows)'], ['Ctrl+Alt+1 … 9', 'go to workspace (Shift: move the window there)'],
     ['Ctrl+Alt+T', 'tile windows'], ['Ctrl+Alt+D', 'show desktop'], ['Ctrl+Alt+C', 'keep only the code (close other windows)'],
     ['Ctrl+Alt+L', 'save layout'], ['Ctrl+Alt+Home', 'back to the start of the plane'],
     ['Ctrl+Alt+B', 'new empty board (add Shift: from the windows on screen)'], ['Ctrl+Alt+PgDn / PgUp', 'next / previous board'], ['Ctrl+Alt+Shift+arrows', 'pan by a screen']
